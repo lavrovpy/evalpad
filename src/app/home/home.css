@@ -1,0 +1,136 @@
+/* Home screen. tokens.css and app.css style h1-h3, p, textarea and .btn outside any cascade
+   layer, so a Tailwind utility cannot resize or re-space them; these classes can. */
+
+.home-title {
+  font-size: var(--text-3xl);
+  max-width: 20ch;
+}
+
+@media (min-width: 768px) {
+  .home-title {
+    font-size: var(--text-4xl);
+  }
+}
+
+.home-lede {
+  max-width: 640px;
+  font-size: var(--text-md);
+}
+
+.home-heading {
+  font-size: var(--text-lg);
+}
+
+.step-title {
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  font-weight: 600;
+  line-height: var(--leading-snug);
+  color: var(--color-fg);
+}
+
+.home-prose {
+  max-width: 720px;
+  font-size: var(--text-sm);
+}
+
+/* --- The input panel ----------------------------------------------- */
+
+.drop-panel {
+  position: relative;
+}
+
+.drop-panel[data-dragging="true"] {
+  border-color: var(--color-accent);
+}
+
+.drop-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--color-accent);
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--color-surface) 86%, transparent);
+  color: var(--color-fg);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  pointer-events: none;
+}
+
+.field.chat-input {
+  min-height: 120px;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+/* A model name can be long; this button may wrap instead of running off a narrow screen. */
+.btn.btn-wrap {
+  height: auto;
+  min-height: 34px;
+  padding-block: 8px;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* As tall as the field beside it, and no shorter than a button when it wraps below. */
+.btn.btn-match {
+  height: auto;
+  min-height: 34px;
+}
+
+.preview-clip {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.progress-track {
+  height: 2px;
+  overflow: hidden;
+  border-radius: 1px;
+  background: var(--color-border);
+}
+
+.progress-track > span {
+  display: block;
+  height: 100%;
+  background: var(--color-accent);
+  transition: width 200ms var(--ease-ab);
+}
+
+/* --- Numbered steps: ember tabular numerals 01, 02, 03 ------------- */
+
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps > li {
+  counter-increment: step;
+}
+
+.steps > li::before {
+  content: counter(step, decimal-leading-zero);
+  display: block;
+  margin-bottom: 4px;
+  font-family: var(--font-numeral);
+  font-size: var(--text-xl);
+  font-weight: 500;
+  font-feature-settings: "tnum" 1, "lnum" 1, "zero" 1;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  color: var(--color-ember-600);
+}
+
+[data-theme="dark"] .steps > li::before {
+  color: var(--color-ember-400);
+}
