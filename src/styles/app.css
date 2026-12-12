@@ -22,6 +22,9 @@
   --color-bad-soft: color-mix(in srgb, var(--color-danger) 9%, transparent);
   --color-mark: color-mix(in srgb, var(--color-ember-400) 20%, transparent);
   --color-mark-hot: color-mix(in srgb, var(--color-ember-400) 42%, transparent);
+  /* A field's edge needs 3:1 against the field; border-strong is 1.7:1. stone-500 gives
+     4.6:1 on the light surface and 3.8:1 on the dark one, so one value serves both. */
+  --color-field-border: var(--color-stone-500);
   --topbar-h: 52px;
 }
 
@@ -259,7 +262,7 @@
     display: block;
     width: 100%;
     padding: 8px 10px;
-    border: 1px solid var(--color-border-strong);
+    border: 1px solid var(--color-field-border);
     border-radius: var(--radius);
     background: var(--color-surface);
     color: var(--color-fg);

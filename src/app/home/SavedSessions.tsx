@@ -7,6 +7,8 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { SessionMeta } from "../../contracts/session";
 import { useApp } from "../AppContext";
 import { hrefFor } from "../route";
+import { discardDrafts } from "../review/drafts";
+import { discardUnsaved } from "../useSession";
 import { formatDay, formatWords } from "./format";
 
 export function SavedSessions() {
@@ -41,6 +43,8 @@ export function SavedSessions() {
   const remove = async (meta: SessionMeta) => {
     try {
       await store.remove(meta.id);
+      discardUnsaved(meta.id);
+      discardDrafts(() => localStorage, meta.id);
       setProblem(null);
     } catch {
       setProblem(`${meta.name} could not be deleted.`);

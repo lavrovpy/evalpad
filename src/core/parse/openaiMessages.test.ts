@@ -132,6 +132,64 @@ describe("openaiMessagesParser: one conversation", () => {
     const result = parser.parse(fixture("anthropic-blocks.json"));
     expect(result.items.map((i) => i.prompt)).not.toContain("");
   });
+
+  it("does not attach the answer to an image sent alone to the prompt before it", () => {
+    const image = { type: "image_url", image_url: { url: "data:image/png;base64,iVBORw0KGgo=" } };
+    const result = parser.parse(
+      JSON.stringify({
+        messages: [
+          { role: "user", content: "What is 2+2?" },
+          { role: "assistant", content: "4" },
+          { role: "user", content: [image] },
+          { role: "assistant", content: "The screenshot shows a stack trace." },
+          { role: "user", content: "And now?" },
+          { role: "assistant", content: "Now it passes." },
+        ],
+      }),
+    );
+    expect(result.items.map((i) => [i.prompt, i.response, i.turn])).toEqual([
+      ["What is 2+2?", "4", 0],
+      ["And now?", "Now it passes.", 1],
+    ]);
+    expect(result.warnings).toEqual([
+      expect.objectContaining({ code: "unsupported-content", count: 1 }),
+      {
+        code: "response-without-prompt",
+        count: 1,
+        message: "1 answer to a message that held only an image or a file was skipped.",
+      },
+    ]);
+  });
+
+  it("keeps an image sent right after a prompt in the same turn, before any answer", () => {
+    const image = { type: "image_url", image_url: { url: "data:image/png;base64,iVBORw0KGgo=" } };
+    const text = JSON.stringify([
+      { role: "user", content: "Why does this fail?" },
+      { role: "user", content: [image] },
+      { role: "assistant", content: "The import path is wrong." },
+    ]);
+    expect(pairs(text)).toEqual([["Why does this fail?", "The import path is wrong."]]);
+  });
+
+  it("reads a refusal from the message's refusal field and from a refusal part", () => {
+    const envelope = JSON.stringify({
+      messages: [{ role: "user", content: "How do I pick a lock?" }],
+      response: {
+        choices: [{ message: { role: "assistant", content: null, refusal: "I can't help with that." } }],
+      },
+    });
+    const part = JSON.stringify([
+      { role: "user", content: "How do I pick a lock?" },
+      { role: "assistant", content: [{ type: "refusal", refusal: "I can't help with that." }] },
+    ]);
+    for (const text of [envelope, part]) {
+      const result = parser.parse(text);
+      expect(result.items.map((i) => [i.prompt, i.response])).toEqual([
+        ["How do I pick a lock?", "I can't help with that."],
+      ]);
+      expect(result.warnings).toEqual([]);
+    }
+  });
 });
 
 describe("openaiMessagesParser: several conversations", () => {
@@ -200,6 +258,29 @@ describe("openaiMessagesParser: pair records", () => {
     const result = parser.parse(fixture("pairs.json"));
     expect(result.items[1]?.conversationId).toBe("system-1");
     expect(result.conversations).toEqual([{ id: "system-1", system: "You translate single words." }]);
+  });
+
+  it("takes the instruction as the prompt in the instruction/input/output layout, followed by a non-empty input", () => {
+    const text = JSON.stringify([
+      {
+        instruction: "Summarize the text",
+        input: "The cat sat on the mat. It was warm.",
+        output: "A cat rested on a warm mat.",
+      },
+      { instruction: "Name three colors", input: "", output: "Red, green, blue." },
+    ]);
+    const result = parser.parse(text);
+    expect(result.items.map((i) => [i.prompt, i.response])).toEqual([
+      ["Summarize the text\n\nThe cat sat on the mat. It was warm.", "A cat rested on a warm mat."],
+      ["Name three colors", "Red, green, blue."],
+    ]);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("still takes input as the prompt when there is no instruction", () => {
+    expect(pairs(JSON.stringify({ input: "Largest ocean?", output: "The Pacific." }))).toEqual([
+      ["Largest ocean?", "The Pacific."],
+    ]);
   });
 
   it("reads pair records one per JSONL line and a single pair object", () => {
@@ -285,6 +366,24 @@ describe("openaiMessagesParser.detect", () => {
       message: { role: "user", content: "hi" },
     });
     expect(parser.detect(line)).toBe(0);
+  });
+
+  it("scores an app log with a sessionId field and typed tool calls as messages", () => {
+    const log = JSON.stringify({
+      sessionId: "s1",
+      messages: [
+        { role: "user", content: "weather?" },
+        {
+          role: "assistant",
+          content: null,
+          tool_calls: [{ id: "c1", type: "function", function: { name: "get_weather", arguments: "{}" } }],
+        },
+        { role: "tool", tool_call_id: "c1", content: "sunny" },
+        { role: "assistant", content: "It is sunny." },
+      ],
+    });
+    expect(parser.detect(log)).toBe(0.8);
+    expect(pairs(log)).toEqual([["weather?", "It is sunny."]]);
   });
 
   it("scores 0 for a ChatGPT export", () => {

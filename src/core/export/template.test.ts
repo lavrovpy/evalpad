@@ -38,7 +38,7 @@ describe("templateInstructions", () => {
     expect(policy?.change).toBe("State the 30-day return window from the policy page.");
   });
 
-  it("without a fix, asks for what the reviewer wrote on the items, quoting at most three", () => {
+  it("without a fix, gives the reviewer's words for what they are: what is wrong, what a good answer does, example wording", () => {
     const items = [
       badItem(3, "q3", "r3", {
         tags: ["Too long"],
@@ -57,7 +57,21 @@ describe("templateInstructions", () => {
     const [tooLong] = templateInstructions(evidence);
 
     expect(tooLong?.change).toBe(
-      "Make the answers do what the reviewer asked for on these items: “Keep it short.”, “Answer in two sentences.” and “Name one model.”",
+      "What is wrong, in the reviewer's words: “Rambles.” and “Lists every model.” What a good answer would do: “Answer in two sentences.” and “Skip the history of the brand.” Wording the reviewer suggested for single answers, not text to add to the prompt: “Keep it short.” (an example of acceptable wording, not the only one) and “Name one model.” (an example of acceptable wording, not the only one)",
+    );
+  });
+
+  it("quotes at most three of each kind and says how many more are in the evidence", () => {
+    const items = [1, 2, 3, 4, 5].map((n) =>
+      badItem(n, `q${n}`, `r${n}`, {
+        tags: ["Too long"],
+        comments: [onResponse(`r${n}`, `Wrong ${n}.`, { suggestion: `Right ${n}.` })],
+      }),
+    );
+    const evidence = evidenceWith(items, [{ tag: "Too long", count: 5, items: [1, 2, 3, 4, 5] }]);
+
+    expect(templateInstructions(evidence)[0]?.change).toBe(
+      "What is wrong, in the reviewer's words: “Wrong 1.”, “Wrong 2.”, “Wrong 3.”, and 2 more in the evidence. Wording the reviewer suggested for single answers, not text to add to the prompt: “Right 1.” (an example of acceptable wording, not the only one), “Right 2.” (an example of acceptable wording, not the only one), “Right 3.” (an example of acceptable wording, not the only one), and 2 more in the evidence.",
     );
   });
 
@@ -79,8 +93,7 @@ describe("templateInstructions", () => {
     expect(templateInstructions(evidence)).toEqual([
       {
         title: "Untagged failures",
-        change:
-          "Make the answers do what the reviewer asked for on these items: “Say the workshop does not touch motor firmware.”",
+        change: "What a good answer would do: “Say the workshop does not touch motor firmware.”",
         where: expect.any(String),
         items: [9],
         origin: "reviewer",
@@ -116,7 +129,6 @@ describe("templateEvalCases", () => {
     expect(cases.map((c) => [c.id, c.fromItem, c.input, c.origin])).toEqual([
       ["case-002", 2, RETURNS.prompt, "reviewer"],
       ["case-005", 5, HOURS.prompt, "reviewer"],
-      ["case-009", 9, EBIKES.prompt, "reviewer"],
     ]);
     expect(cases[0]).toMatchObject({
       tags: ["Wrong policy"],
@@ -131,9 +143,23 @@ describe("templateEvalCases", () => {
     );
   });
 
-  it("without a note, words the first suggestion as an example of a good answer, not the only one", () => {
-    expect(templateEvalCases(shopEvidence())[1]?.intent).toBe(
-      "A good answer says something to the effect of “We are closed on Sundays; Saturday hours are 9 to 17.” (an example of acceptable wording, not the only one).",
+  it("without a note, states the fix of the item's first tag that has one, so the case tests the change the instruction asks for", () => {
+    const hours = templateEvalCases(shopEvidence())[1];
+
+    expect(hours?.intent).toBe("State the 30-day return window from the policy page.");
+    // The suggested wording stays an example under "must"; it is not the intent as well.
+    expect(hours?.must).toEqual([
+      "Says something to the effect of “We are closed on Sundays; Saturday hours are 9 to 17.” (an example of acceptable wording, not the only one).",
+    ]);
+  });
+
+  it("with a comment and no note, fix or tag, points the judge at what the reviewer said is wrong", () => {
+    const item = badItem(3, "Do you sell tubeless tape?", "No, we only sell tubes.", {
+      comments: [onResponse("we only sell tubes", "We do sell tape.", { suggestion: "Yes, in 21 and 25 mm." })],
+    });
+
+    expect(templateEvalCases(evidenceWith([item]))[0]?.intent).toBe(
+      "A good answer avoids what the reviewer said is wrong in this response.",
     );
   });
 
@@ -156,10 +182,8 @@ describe("templateEvalCases", () => {
     ]);
   });
 
-  it("says when the reviewer marked an untagged answer bad without saying why", () => {
-    expect(templateEvalCases(evidenceWith([EBIKES]))[0]?.intent).toBe(
-      "The reviewer marked this answer as bad without saying why, so read the original response before using this case.",
-    );
+  it("proposes no case for a bad item the reviewer gave no reason for: a judge would have nothing to check", () => {
+    expect(templateEvalCases(evidenceWith([EBIKES]))).toEqual([]);
   });
 
   it("lists suggestions as must lines worded as examples", () => {

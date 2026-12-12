@@ -2,6 +2,7 @@
 // pairs, as one JSON document or as JSONL. Anthropic content blocks are accepted too.
 import type { Conversation, ItemDraft, ParseResult, ParseWarning, Parser, ToolEvent } from "../../contracts/items";
 import {
+  attachmentAnswerWarning,
   isRecord,
   type Json,
   promptWithoutResponseWarning,
@@ -29,6 +30,8 @@ interface Message {
   text: string;
   events: ToolEvent[];
   model?: string;
+  /** A user message of only images, audio or files: a turn with no words to review. */
+  attachmentOnly?: boolean;
 }
 
 interface Out {
@@ -37,6 +40,7 @@ interface Out {
   bad: number;
   unsupported: number;
   skipped: number;
+  attachmentAnswers: number;
   conversationCount: number;
   usedIds: Set<string>;
   systemIds: Map<string, string>;
@@ -57,6 +61,18 @@ function firstString(record: Json, keys: string[]): string | undefined {
     if (value !== undefined) return value;
   }
   return undefined;
+}
+
+/**
+ * The prompt of a pair record. Empty fields are passed over. In the instruction/input/output
+ * layout the instruction is the request and the input its material, so both are kept.
+ */
+function pairPrompt(record: Json): string | undefined {
+  const key = PROMPT_KEYS.find((k) => (str(record[k]) ?? "").trim() !== "");
+  if (key === undefined) return undefined;
+  const text = str(record[key]) ?? "";
+  const instruction = str(record.instruction)?.trim() ?? "";
+  return key === "input" && instruction !== "" ? `${instruction}\n\n${text.trim()}` : text;
 }
 
 function jsonText(value: unknown): string {
@@ -95,6 +111,8 @@ function readContent(
       events.push(toolEvent("result", name, readContent(part.content, out, names).text));
     } else if (typeof part.text === "string" && (type === "" || TEXT_PART_TYPES.has(type))) {
       texts.push(part.text);
+    } else if (type === "refusal" && typeof part.refusal === "string") {
+      texts.push(part.refusal);
     } else {
       out.unsupported += 1;
     }
@@ -132,7 +150,12 @@ function readMessage(raw: unknown, out: Out, names: Map<string, string>): Messag
   const kind = kindOf((str(raw.role) ?? "").trim().toLowerCase());
   if (kind === undefined) return undefined;
 
-  const { text, events } = readContent(raw.content, out, names);
+  const unsupportedBefore = out.unsupported;
+  const content = readContent(raw.content, out, names);
+  const { events } = content;
+  // Structured outputs put a refusal in its own field and leave the content null.
+  const refusal = kind === "assistant" && content.text.trim() === "" ? str(raw.refusal) : undefined;
+  const text = refusal ?? content.text;
   const model = str(raw.model);
   if (kind === "tool") {
     const id = str(raw.tool_call_id);
@@ -141,6 +164,9 @@ function readMessage(raw: unknown, out: Out, names: Map<string, string>): Messag
   }
   const message: Message = { kind, text, events: kind === "assistant" ? [...readToolCalls(raw, names), ...events] : events };
   if (model !== undefined && kind === "assistant") message.model = model;
+  if (kind === "user" && text.trim() === "" && events.length === 0 && out.unsupported > unsupportedBefore) {
+    message.attachmentOnly = true;
+  }
   return message;
 }
 
@@ -230,6 +256,8 @@ function addConversation(rawMessages: unknown[], rawResponse: unknown, meta: Met
     open = undefined;
   };
 
+  /** The last user turn held only attachments, and no answer to it has been counted yet. */
+  let afterAttachment = false;
   for (const message of messages) {
     const text = message.text.trim();
     if (message.kind === "system") {
@@ -241,9 +269,20 @@ function addConversation(rawMessages: unknown[], rawResponse: unknown, meta: Met
     if (message.kind === "user" && text !== "") {
       close();
       open = { prompt: text, responses: [], tools: [] };
+      afterAttachment = false;
+    } else if (message.attachmentOnly === true) {
+      // An image sent alone after an answer is a new turn with no words to review. Sent
+      // before any answer, it belongs to the prompt still waiting for one.
+      if (!open || open.responses.length > 0) {
+        close();
+        afterAttachment = true;
+      }
     } else if (message.kind === "assistant" && open) {
       if (text !== "") open.responses.push(text);
       if (message.model !== undefined) open.model = message.model;
+    } else if (message.kind === "assistant" && afterAttachment && text !== "") {
+      out.attachmentAnswers += 1;
+      afterAttachment = false;
     }
   }
   close();
@@ -313,7 +352,7 @@ function addRecord(value: unknown, out: Out): void {
     addConversation(value.input.messages, response, metaOf(value, value.input), out);
     return;
   }
-  const prompt = firstString(value, PROMPT_KEYS);
+  const prompt = pairPrompt(value);
   const response = firstString(value, RESPONSE_KEYS);
   if (prompt !== undefined && response !== undefined) {
     addPair(value, prompt, response, out);
@@ -349,6 +388,7 @@ function parse(text: string): ParseResult {
     bad: 0,
     unsupported: 0,
     skipped: 0,
+    attachmentAnswers: 0,
     conversationCount: 0,
     usedIds: new Set(),
     systemIds: new Map(),
@@ -390,6 +430,7 @@ function parse(text: string): ParseResult {
   const warnings: ParseWarning[] = [];
   if (out.bad > 0) warnings.push(unreadableRecordWarning(out.bad));
   if (out.unsupported > 0) warnings.push(unsupportedContentWarning(out.unsupported));
+  if (out.attachmentAnswers > 0) warnings.push(attachmentAnswerWarning(out.attachmentAnswers));
   if (out.skipped > 0) warnings.push(promptWithoutResponseWarning(out.skipped));
   result.warnings.push(...warnings);
   return result;
@@ -399,12 +440,28 @@ const PAIR_KEY = (keys: string[]) => new RegExp(`"(?:${keys.join("|")})"\\s*:`);
 const PROMPT_KEY_MARK = PAIR_KEY(PROMPT_KEYS);
 const RESPONSE_KEY_MARK = PAIR_KEY(RESPONSE_KEYS);
 
+/**
+ * A Claude Code transcript line: `{"type": "user" | "assistant", "message": {...}}`. Tested by
+ * shape, not by key names: app logs also call their session field sessionId, and every typed
+ * content part or tool call carries a "type".
+ */
+function isClaudeCodeLine(line: string): boolean {
+  if (!line.trimStart().startsWith("{")) return false;
+  let record: unknown;
+  try {
+    record = JSON.parse(line);
+  } catch {
+    return false;
+  }
+  return isRecord(record) && (record.type === "user" || record.type === "assistant") && isRecord(record.message);
+}
+
 function detect(text: string): number {
   const head = text.slice(0, HEAD_LENGTH).replace(/^\uFEFF/, "").trimStart();
   const start = head.charAt(0);
   if (start !== "{" && start !== "[") return 0;
 
-  const claudeCode = /"(?:parentUuid|sessionId)"/.test(head) && head.includes('"type"');
+  const claudeCode = head.split("\n").some(isClaudeCodeLine);
   const chatgpt = head.includes('"mapping"') && (head.includes('"current_node"') || head.includes('"create_time"'));
   if (claudeCode || chatgpt) return 0;
 

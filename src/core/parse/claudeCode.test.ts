@@ -180,6 +180,96 @@ describe("claudeCodeParser.parse on edge cases", () => {
     expect(result.items[0]?.response).toBe("Renaming it now.\n\nStopped. Nothing was changed.");
   });
 
+  it("makes a custom slash command its own item, answered by the text after its expansion", () => {
+    const result = claudeCodeParser.parse(
+      jsonl(
+        userLine("Rename the helper to parseRows."),
+        assistantLine([{ type: "text", text: "Renamed parseRows in csv.ts." }]),
+        userLine(
+          "<command-message>review is running…</command-message>\n<command-name>/review</command-name>\n<command-args>src/csv.ts</command-args>",
+        ),
+        userLine([{ type: "text", text: "Review the changes in src/csv.ts and list the problems." }], {
+          isMeta: true,
+        }),
+        assistantLine([{ type: "text", text: "Review: 1. The delimiter guess ignores quotes." }]),
+      ),
+    );
+    expect(result.items.map((i) => [i.prompt, i.response, i.turn])).toEqual([
+      ["Rename the helper to parseRows.", "Renamed parseRows in csv.ts.", 0],
+      ["/review src/csv.ts", "Review: 1. The delimiter guess ignores quotes.", 1],
+    ]);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("keeps the answer when the session opens with a slash command", () => {
+    const result = claudeCodeParser.parse(
+      jsonl(
+        userLine("<command-name>/init</command-name>\n<command-message>init</command-message>\n<command-args></command-args>"),
+        userLine("Please analyze this codebase and create a CLAUDE.md file.", { isMeta: true }),
+        assistantLine([{ type: "text", text: "I created CLAUDE.md with the build and test commands." }]),
+      ),
+    );
+    expect(result.items.map((i) => [i.prompt, i.response])).toEqual([
+      ["/init", "I created CLAUDE.md with the build and test commands."],
+    ]);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("counts assistant text that has no prompt before it, once per answer", () => {
+    const result = claudeCodeParser.parse(
+      jsonl(
+        assistantLine([{ type: "text", text: "Picking up where the last session stopped." }]),
+        assistantLine([{ type: "text", text: "The tests pass now." }]),
+        userLine("Thanks. What is left?"),
+        assistantLine([{ type: "text", text: "Only the README." }]),
+      ),
+    );
+    expect(result.items.map((i) => [i.prompt, i.response])).toEqual([["Thanks. What is left?", "Only the README."]]);
+    expect(result.warnings).toEqual([
+      { code: "response-without-prompt", count: 1, message: "1 response had no prompt before it and was skipped." },
+    ]);
+  });
+
+  it("does not attach the answer to an image sent alone to the prompt before it", () => {
+    const image = { type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" } };
+    const result = claudeCodeParser.parse(
+      jsonl(
+        userLine("What is 2+2?"),
+        assistantLine([{ type: "text", text: "4" }]),
+        userLine([image]),
+        assistantLine([{ type: "text", text: "The screenshot shows a stack trace." }]),
+        userLine("And now?"),
+        assistantLine([{ type: "text", text: "Now it passes." }]),
+      ),
+    );
+    expect(result.items.map((i) => [i.prompt, i.response])).toEqual([
+      ["What is 2+2?", "4"],
+      ["And now?", "Now it passes."],
+    ]);
+    expect(result.warnings).toEqual([
+      expect.objectContaining({ code: "unsupported-content", count: 1 }),
+      {
+        code: "response-without-prompt",
+        count: 1,
+        message: "1 answer to a message that held only an image or a file was skipped.",
+      },
+    ]);
+  });
+
+  it("keeps an image sent right after a prompt in the same turn, before any answer", () => {
+    const image = { type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" } };
+    const result = claudeCodeParser.parse(
+      jsonl(
+        userLine("Why does this fail?"),
+        userLine([image]),
+        assistantLine([{ type: "text", text: "The import path is wrong." }]),
+      ),
+    );
+    expect(result.items.map((i) => [i.prompt, i.response])).toEqual([
+      ["Why does this fail?", "The import path is wrong."],
+    ]);
+  });
+
   it("splits a file with two sessions into two conversations, each numbering its own turns", () => {
     const result = claudeCodeParser.parse(
       jsonl(

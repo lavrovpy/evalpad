@@ -30,12 +30,15 @@ const RANKED_BY_WORDS = {
 /** System prompts hold the rules a fix usually goes into, so they get more room than a message. */
 export const SYSTEM_PROMPT_CLIP = 4000;
 
+/** `recheck` is set when the labels changed after the model wrote: what the second check removed. */
+type Written = { model: string; check: DraftCheck; recheck?: DraftCheck };
+
 export function buildMarkdown(input: {
   evidence: Evidence;
   instructions: Instruction[];
   evalCases: EvalCase[];
   options: MarkdownOptions;
-  written?: { model: string; check: DraftCheck };
+  written?: Written;
 }): string {
   const { evidence, options } = input;
   const hasBad = evidence.bad.length > 0;
@@ -48,7 +51,7 @@ export function buildMarkdown(input: {
     ...instructionsSection(input),
     ...(hasBad ? evidenceSection(evidence, options.clipAt, systemFirstSeen) : []),
     ...(hasBad && options.includeEvalCases && input.evalCases.length > 0
-      ? evalCasesSection(input.evalCases, options.clipAt, systemFirstSeen)
+      ? evalCasesSection(input.evalCases, evidence, options.clipAt, systemFirstSeen, input.written !== undefined)
       : []),
   ];
   return finish(blocks.join("\n\n"));
@@ -73,6 +76,18 @@ function whatWasReviewed(evidence: Evidence): string[] {
     evidence.order === "likely-problems"
       ? `likely problems first${evidence.rankedBy ? `, as ranked by ${RANKED_BY_WORDS[evidence.rankedBy]}` : ""}`
       : "as imported";
+  // Rests on how much was reviewed, not on the queue order (see buildEvidence's rankedBy).
+  const partial = counts.reviewed > 0 && counts.reviewed < counts.total;
+  const caveat = partial
+    ? [
+        `Only ${counts.reviewed} of ${counts.total} items were reviewed, so the share of bad items among them is not the failure rate of the whole history.`,
+        ...(evidence.rankedBy
+          ? [
+              `The session has a ranking by ${RANKED_BY_WORDS[evidence.rankedBy]}, so the reviewed items may be the ones most likely to be problems.`,
+            ]
+          : []),
+      ].join(" ")
+    : undefined;
   const facts = [
     `- Source: ${FORMAT_WORDS[evidence.format]}`,
     `- Items: ${counts.total}`,
@@ -82,15 +97,7 @@ function whatWasReviewed(evidence: Evidence): string[] {
     `- Queue order: ${order}`,
     ...(evidence.target ? [`- Where to change: ${inline(evidence.target)}`] : []),
   ];
-  return [
-    "## What was reviewed",
-    facts.join("\n"),
-    ...(evidence.order === "likely-problems" && evidence.rankedBy
-      ? [
-          "The reviewer saw likely problems first, so the share of bad items among those reviewed is not the failure rate of the whole history.",
-        ]
-      : []),
-  ];
+  return ["## What was reviewed", facts.join("\n"), ...(caveat ? [caveat] : [])];
 }
 
 function failurePatterns(evidence: Evidence): string[] {
@@ -118,17 +125,23 @@ function failurePatterns(evidence: Evidence): string[] {
 function instructionsSection(input: {
   evidence: Evidence;
   instructions: Instruction[];
-  written?: { model: string; check: DraftCheck };
+  written?: Written;
 }): string[] {
   if (input.evidence.bad.length === 0) {
     return ["## Instructions", "No item is marked bad, so there is nothing to change yet."];
   }
-  const source = input.written
-    ? `These instructions were written by ${inline(input.written.model)} from the labeled evidence, and the app checked every citation.${removals(input.written.check)}`
+  const { written } = input;
+  const source = written
+    ? `These instructions were written by ${inline(written.model)} from the labeled evidence, and the app checked every citation.${removals(written.check)}`
     : "These instructions were assembled from the reviewer's own words, with no model.";
   return [
     "## Instructions",
     source,
+    ...(written?.recheck
+      ? [
+          `The labels changed after ${inline(written.model)} wrote these instructions, so the app checked them again against the current labels.${removals(written.recheck)}`,
+        ]
+      : []),
     ...(input.instructions.length === 0
       ? ["None of them passed the check, so there is no instruction to act on."]
       : []),
@@ -231,12 +244,27 @@ function commentBlocks(comment: EvidenceComment): string[] {
 
 function evalCasesSection(
   cases: EvalCase[],
+  evidence: Evidence,
   clipAt: number,
   systemFirstSeen: Map<string, number>,
+  written: boolean,
 ): string[] {
+  const filledIn = written ? cases.filter((c) => c.origin === "reviewer").map((c) => c.fromItem) : [];
+  const covered = new Set(cases.map((c) => c.fromItem));
+  const withoutCase = evidence.bad.filter((item) => !covered.has(item.n)).map((item) => `#${item.n}`);
   const blocks = [
     "## Proposed eval cases",
     "Each case comes from one bad item and checks that the change fixed it.",
+    ...(withoutCase.length > 0
+      ? [
+          `No case is proposed for ${listOf(withoutCase)}: the reviewer marked ${withoutCase.length === 1 ? "it" : "them"} bad without a tag, a comment or a note, so a judge would have nothing to check.`,
+        ]
+      : []),
+    ...(filledIn.length > 0
+      ? [
+          `The model wrote no case for ${listOf(filledIn.map((n) => `#${n}`))}, so ${filledIn.length === 1 ? "that case is" : "those cases are"} assembled from the reviewer's own words.`,
+        ]
+      : []),
     [
       "- The original response is evidence of the failure, not an expected output. Do not compare new answers to it.",
       "- A must line is a property of a good answer. Where it gives wording, that wording is one example of an acceptable answer, not the only one.",

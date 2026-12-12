@@ -28,6 +28,9 @@ export function CommentCard({ comment, domId, flash, onHot, onEdit, onDelete }: 
     <div
       id={domId}
       data-testid="comment"
+      // The review screen moves focus here after the comment is saved.
+      data-comment-id={comment.id}
+      tabIndex={-1}
       className="comment-card"
       data-flash={flash ? "true" : undefined}
       onMouseEnter={() => onHot(comment.id)}
@@ -35,7 +38,18 @@ export function CommentCard({ comment, domId, flash, onHot, onEdit, onDelete }: 
       onFocus={() => onHot(comment.id)}
       onBlur={() => onHot(null)}
     >
-      <div className="comment-quote">“{oneLine(comment.quote, QUOTE_MAX)}”</div>
+      <div className="flex items-center gap-1">
+        <div className="comment-quote min-w-0 flex-1">“{oneLine(comment.quote, QUOTE_MAX)}”</div>
+        {comment.forbid ? <span className="chip shrink-0">never say this</span> : null}
+        <div className="comment-actions">
+          <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label="Edit comment" onClick={onEdit}>
+            <Pencil aria-hidden />
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label="Delete comment" onClick={onDelete}>
+            <Trash2 aria-hidden />
+          </button>
+        </div>
+      </div>
       <div className="comment-text mt-1">{comment.body}</div>
       {comment.suggestion ? (
         <div className="mt-1.5">
@@ -43,38 +57,27 @@ export function CommentCard({ comment, domId, flash, onHot, onEdit, onDelete }: 
           <span className="comment-text">{comment.suggestion}</span>
         </div>
       ) : null}
-      <div className="mt-2 flex items-center gap-1">
-        {comment.forbid ? <span className="chip">never say this</span> : null}
-        <div className="flex-1" />
-        <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label="Edit comment" onClick={onEdit}>
-          <Pencil aria-hidden />
-        </button>
-        <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label="Delete comment" onClick={onDelete}>
-          <Trash2 aria-hidden />
-        </button>
-      </div>
     </div>
   );
 }
 
 interface ComposerProps {
   quote: string;
-  /** Only a response can hold a string a good answer must never contain. */
+  /** Only a passage of a response can be a string a good answer must never contain. */
   allowForbid: boolean;
-  initial?: CommentDraft;
+  /** The draft lives with the review screen, so it outlives this composer. */
+  value: CommentDraft;
+  onChange(value: CommentDraft): void;
   /** Returns what is missing, or null once the comment is saved. */
-  onSave(draft: CommentDraft): string | null;
+  onSave(): string | null;
   onCancel(): void;
 }
 
-export function Composer({ quote, allowForbid, initial, onSave, onCancel }: ComposerProps) {
-  const [body, setBody] = useState(initial?.body ?? "");
-  const [suggestion, setSuggestion] = useState(initial?.suggestion ?? "");
-  const [forbid, setForbid] = useState(initial?.forbid ?? false);
+export function Composer({ quote, allowForbid, value, onChange, onSave, onCancel }: ComposerProps) {
   const [problem, setProblem] = useState<string | null>(null);
   const id = useId();
 
-  const save = () => setProblem(onSave({ body, suggestion, forbid }));
+  const save = () => setProblem(onSave());
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Escape") {
@@ -99,10 +102,9 @@ export function Composer({ quote, allowForbid, initial, onSave, onCancel }: Comp
         id={`${id}-body`}
         className="field"
         rows={2}
-        autoFocus
-        value={body}
+        value={value.body}
         onChange={(event) => {
-          setBody(event.target.value);
+          onChange({ ...value, body: event.target.value });
           if (problem) setProblem(null);
         }}
       />
@@ -115,14 +117,18 @@ export function Composer({ quote, allowForbid, initial, onSave, onCancel }: Comp
         className="field"
         rows={2}
         placeholder="optional"
-        value={suggestion}
-        onChange={(event) => setSuggestion(event.target.value)}
+        value={value.suggestion}
+        onChange={(event) => onChange({ ...value, suggestion: event.target.value })}
       />
 
       {allowForbid ? (
         <div className="mt-3">
           <label className="flex items-center gap-2 text-sm text-fg">
-            <input type="checkbox" checked={forbid} onChange={(event) => setForbid(event.target.checked)} />
+            <input
+              type="checkbox"
+              checked={value.forbid}
+              onChange={(event) => onChange({ ...value, forbid: event.target.checked })}
+            />
             <span>This exact text must never appear</span>
           </label>
           <div className="field-help">Exported as a string a good answer must not contain.</div>

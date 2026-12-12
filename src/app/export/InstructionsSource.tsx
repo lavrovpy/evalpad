@@ -59,7 +59,7 @@ export function InstructionsSource(props: InstructionsSourceProps) {
       {model && stale ? (
         <div className="mt-3 rounded-md border border-border bg-bg-subtle px-3 py-2.5 text-sm text-fg">
           {source === "model"
-            ? `Your labels changed since ${model.model} wrote these, so they may not match your review.`
+            ? `Your labels changed since ${model.model} wrote these. The preview drops what cites items that are no longer bad; the rest may not match your review.`
             : `Your labels changed since ${model.model} wrote these, so the preview uses your words.`}
           {canWrite ? (
             <WriteRow label="Write again" small provider={provider} writer={writer} onWrite={props.onWrite} />

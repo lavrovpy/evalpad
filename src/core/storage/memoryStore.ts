@@ -1,7 +1,7 @@
 // An in-memory SessionStore for tests and for a browser with no IndexedDB. Copies on the way
 // in and out so a caller that mutates a session cannot change what is stored.
 
-import type { Session, SessionMeta, SessionStore } from "../../contracts/session";
+import { SessionChangedError, type Session, type SessionMeta, type SessionStore } from "../../contracts/session";
 
 export function createMemoryStore(): SessionStore {
   const sessions = new Map<string, Session>();
@@ -19,9 +19,12 @@ export function createMemoryStore(): SessionStore {
       sessions.set(session.meta.id, structuredClone(session));
       return Promise.resolve();
     },
-    saveState(meta: SessionMeta, state) {
+    saveState(meta: SessionMeta, state, expectedUpdatedAt) {
       const existing = sessions.get(meta.id);
       if (!existing) return Promise.reject(new Error(`Cannot save state: no session "${meta.id}".`));
+      if (expectedUpdatedAt !== undefined && existing.meta.updatedAt !== expectedUpdatedAt) {
+        return Promise.reject(new SessionChangedError(meta.id));
+      }
       sessions.set(meta.id, {
         meta: structuredClone(meta),
         corpus: existing.corpus,

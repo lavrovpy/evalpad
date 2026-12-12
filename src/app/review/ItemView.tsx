@@ -3,23 +3,23 @@ import { useMemo, useState, type Ref } from "react";
 import { TOOL_TEXT_MAX, type Conversation, type Item, type ToolEvent } from "../../contracts/items";
 import type { Comment } from "../../contracts/review";
 import type { CommentDraft } from "./Comments";
-import { FieldText, type ComposerTarget } from "./FieldText";
+import type { Draft } from "./drafts";
+import { FieldText } from "./FieldText";
 import { clipText, formatDate } from "./format";
 import type { Field } from "./selection";
 
 const EARLIER_MAX = 600;
-
-export type FieldComposer = ComposerTarget & { field: Field };
 
 interface ItemViewProps {
   item: Item;
   conversation: Conversation | undefined;
   place: { earlier: Item[]; turn: number; of: number };
   comments: Comment[];
-  composer: FieldComposer | null;
+  composer: Draft | null;
   promptRef: Ref<HTMLDivElement>;
   responseRef: Ref<HTMLDivElement>;
-  onSaveComment(draft: CommentDraft): string | null;
+  onDraftComment(value: CommentDraft): void;
+  onSaveComment(): string | null;
   onCancelComment(): void;
   onEditComment(comment: Comment): void;
   onDeleteComment(comment: Comment): void;
@@ -49,6 +49,7 @@ export function ItemView(props: ItemViewProps) {
       field,
       comments: own,
       composer: composer?.field === field ? composer : null,
+      onDraft: props.onDraftComment,
       onSave: props.onSaveComment,
       onCancel: props.onCancelComment,
       onEdit: (id: string) => {

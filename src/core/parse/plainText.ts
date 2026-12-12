@@ -29,6 +29,23 @@ const WORD_LABELS: Record<string, Role> = {
   system: "system",
 };
 const LETTER_LABELS: Record<string, Role> = { q: "prompt", a: "response" };
+/**
+ * Labels that also start ordinary lines: a few-shot "Prompt:" and "Response:", a quiz's
+ * "Question:", "Model: Corolla", a role-play's "Customer:". They mark turns only when the
+ * transcript uses them as its own labels; anywhere else they are text.
+ */
+const GENERIC_LABELS = new Set([
+  "question",
+  "answer",
+  "prompt",
+  "response",
+  "model",
+  "agent",
+  "customer",
+  "me",
+  "you",
+  ...Object.keys(LETTER_LABELS),
+]);
 
 const ALTERNATION = [...Object.keys(WORD_LABELS), ...Object.keys(LETTER_LABELS)].join("|");
 // "User: text", "**User:** text", "**User**: text"
@@ -42,31 +59,35 @@ const FENCE = /^ {0,3}(```|~~~)/;
 
 interface Turn {
   role: Role;
+  /** The label, lower case: "user", "chatgpt", "q". */
+  key: string;
   lines: string[];
-  letter: boolean;
 }
 
-function labelOf(line: string): { role: Role; letter: boolean; rest: string } | undefined {
+function labelOf(line: string): { role: Role; key: string; rest: string } | undefined {
   const match = INLINE.exec(line) ?? HEADING.exec(line) ?? BRACKET.exec(line) ?? SAID.exec(line);
   if (!match) return undefined;
   const key = (match[1] ?? "").toLowerCase();
-  const letterRole = LETTER_LABELS[key];
-  const role = WORD_LABELS[key] ?? letterRole;
+  const role = WORD_LABELS[key] ?? LETTER_LABELS[key];
   if (!role) return undefined;
-  return { role, letter: letterRole !== undefined, rest: match[2] ?? "" };
+  return { role, key, rest: match[2] ?? "" };
 }
 
-function splitTurns(text: string, allowLetters: boolean): Turn[] {
+function splitTurns(text: string, accepts: (key: string) => boolean): Turn[] {
   const turns: Turn[] = [];
   let current: Turn | undefined;
   let inFence = false;
+  let seenPrompt = false;
   for (const line of text.split(/\r?\n/)) {
     // Code that happens to contain "User: ..." must stay inside the turn it belongs to.
     if (FENCE.test(line)) inFence = !inFence;
     const label = inFence || FENCE.test(line) ? undefined : labelOf(line);
-    if (label && (allowLetters || !label.letter)) {
-      current = { role: label.role, lines: [label.rest], letter: label.letter };
+    // Only a system turn before the first prompt is kept, so a later "System:" line is text:
+    // as a turn its words would be dropped.
+    if (label && accepts(label.key) && !(label.role === "system" && seenPrompt)) {
+      current = { role: label.role, key: label.key, lines: [label.rest] };
       turns.push(current);
+      if (label.role === "prompt") seenPrompt = true;
     } else {
       current?.lines.push(line);
     }
@@ -74,12 +95,37 @@ function splitTurns(text: string, allowLetters: boolean): Turn[] {
   return turns;
 }
 
-/** Q and A are too common as a lone letter: they count only when both appear. */
+/**
+ * The labels of the transcript's first exchange: its first prompt label, and the response
+ * label after it. A generic response label gives way to a speaker name that answers before
+ * the prompt label comes back, since that one is the transcript's own.
+ */
+function mainLabels(turns: Turn[]): Set<string> | undefined {
+  const first = turns.findIndex((t) => t.role === "prompt");
+  const prompt = turns[first];
+  if (!prompt) return undefined;
+  const after = turns.slice(first + 1);
+  const responses = after.filter((t) => t.role === "response");
+  const nextPrompt = after.findIndex((t) => t.key === prompt.key);
+  const named = (nextPrompt === -1 ? after : after.slice(0, nextPrompt)).find(
+    (t) => t.role === "response" && !GENERIC_LABELS.has(t.key),
+  );
+  const response = named ?? responses[0];
+  return response ? new Set([prompt.key, response.key]) : undefined;
+}
+
 function labelledTurns(text: string): Turn[] {
-  const turns = splitTurns(text, true);
-  const hasQ = turns.some((t) => t.letter && t.role === "prompt");
-  const hasA = turns.some((t) => t.letter && t.role === "response");
-  return hasQ && hasA ? turns : splitTurns(text, false);
+  // Speaker names alone are enough for most transcripts, and then no common word is a label.
+  const named = splitTurns(text, (key) => !GENERIC_LABELS.has(key));
+  if (hasPromptThenResponse(named)) return named;
+
+  // Q and A are too common as a lone letter: they count only when both appear.
+  const all = splitTurns(text, () => true);
+  const letters = all.some((t) => t.key === "q") && all.some((t) => t.key === "a");
+  const usable = letters ? all : splitTurns(text, (key) => !(key in LETTER_LABELS));
+  const main = mainLabels(usable);
+  if (!main) return usable;
+  return splitTurns(text, (key) => !GENERIC_LABELS.has(key) || main.has(key));
 }
 
 function hasPromptThenResponse(turns: Turn[]): boolean {

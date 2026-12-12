@@ -10,6 +10,7 @@ import type { Session, SessionStore } from "../contracts/session";
 import { reduce } from "../core/review/reducer";
 import { countReviews } from "../core/review/selectors";
 import { now } from "./ids";
+import { createSessionSaver, type SessionSaver } from "./sessionSaver";
 
 export type SessionStatus = "loading" | "ready" | "missing" | "error";
 
@@ -26,16 +27,33 @@ const SAVE_DELAY_MS = 200;
 
 const unsavedKey = (sessionId: string) => `${APP_NAME}:unsaved:${sessionId}`;
 
+/** What the page keeps on leaving: its latest work, and the stored versions that work rests on. */
+interface Stash extends Pick<Session, "meta" | "state"> {
+  versions: string[];
+}
+
 /**
  * A page that is being unloaded loses any IndexedDB write it starts, so a change made just
  * before a reload or a closed tab would never reach the store. It is kept in localStorage,
- * which writes at once, and the next load takes it back when it is not older than the store's.
+ * which writes at once, and the next load takes it back while the store still holds a
+ * version the work rests on, or the stash's own. Any other version means another tab saved
+ * in between, and the stash would erase that tab's work.
  */
-function stashUnsaved(session: Session): void {
+function stashUnsaved(session: Session, versions: string[]): void {
   try {
-    localStorage.setItem(unsavedKey(session.meta.id), JSON.stringify({ meta: session.meta, state: session.state }));
+    const stash: Stash = { meta: session.meta, state: session.state, versions };
+    localStorage.setItem(unsavedKey(session.meta.id), JSON.stringify(stash));
   } catch {
     /* storage full or blocked: the store's own write is the only attempt */
+  }
+}
+
+/** Removes a session's stash. A deleted session must not leave its quotes and notes behind. */
+export function discardUnsaved(sessionId: string): void {
+  try {
+    localStorage.removeItem(unsavedKey(sessionId));
+  } catch {
+    /* storage blocked: there is no stash to remove */
   }
 }
 
@@ -45,8 +63,9 @@ function takeUnsaved(loaded: Session): Session {
     const raw = localStorage.getItem(key);
     if (raw === null) return loaded;
     localStorage.removeItem(key);
-    const stashed = JSON.parse(raw) as Pick<Session, "meta" | "state">;
-    return stashed.meta.updatedAt >= loaded.meta.updatedAt
+    const stashed = JSON.parse(raw) as Stash;
+    const stored = loaded.meta.updatedAt;
+    return stashed.meta.updatedAt === stored || stashed.versions.includes(stored)
       ? { ...loaded, meta: stashed.meta, state: stashed.state }
       : loaded;
   } catch {
@@ -65,6 +84,7 @@ export function useSession(store: SessionStore, sessionId: string): SessionHandl
   /** Writes started and not yet settled: an unload loses them too. */
   const saving = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saver = useRef<SessionSaver | null>(null);
 
   const flush = useCallback(() => {
     if (timer.current) {
@@ -72,22 +92,24 @@ export function useSession(store: SessionStore, sessionId: string): SessionHandl
       timer.current = null;
     }
     const current = latest.current;
-    if (!current || !dirty.current) return;
+    const writer = saver.current;
+    if (!current || !writer || !dirty.current) return;
     dirty.current = false;
     saving.current += 1;
-    store
-      .saveState(current.meta, current.state)
+    writer
+      .save(current)
       .then(
         () => setSaveError(null),
         (error: unknown) => {
-          dirty.current = true;
+          // After another tab's change, a retry would fail the same way.
+          if (!writer.conflicted) dirty.current = true;
           setSaveError(error instanceof Error ? error.message : "The browser refused to save.");
         },
       )
       .finally(() => {
         saving.current -= 1;
       });
-  }, [store]);
+  }, []);
 
   const commit = useCallback(
     (next: Session) => {
@@ -108,6 +130,7 @@ export function useSession(store: SessionStore, sessionId: string): SessionHandl
       (loaded) => {
         if (cancelled) return;
         const restored = loaded ? takeUnsaved(loaded) : null;
+        if (loaded) saver.current = createSessionSaver(store, loaded.meta.updatedAt);
         latest.current = restored;
         setSession(restored);
         setStatus(restored ? "ready" : "missing");
@@ -128,7 +151,10 @@ export function useSession(store: SessionStore, sessionId: string): SessionHandl
 
   useEffect(() => {
     const leave = () => {
-      if (latest.current && (dirty.current || saving.current > 0)) stashUnsaved(latest.current);
+      const current = latest.current;
+      if (current && saver.current && (dirty.current || saving.current > 0)) {
+        stashUnsaved(current, saver.current.versions);
+      }
       flush();
     };
     const onHide = () => {

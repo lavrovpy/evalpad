@@ -14,6 +14,7 @@ interface DialogProps {
 /** A modal on the native <dialog>, which brings the focus trap, Escape and the backdrop. */
 export function Dialog({ open, title, onClose, children, footer, wide }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const pressedOnBackdrop = useRef(false);
   const titleId = useId();
 
   useEffect(() => {
@@ -31,9 +32,14 @@ export function Dialog({ open, title, onClose, children, footer, wide }: DialogP
       style={wide ? { width: "min(760px, calc(100vw - 32px))" } : undefined}
       aria-labelledby={titleId}
       onClose={onClose}
+      onMouseDown={(event) => {
+        pressedOnBackdrop.current = event.target === ref.current;
+      }}
       onClick={(event) => {
-        // A click on the backdrop lands on the dialog element itself.
-        if (event.target === ref.current) onClose();
+        // A click on the backdrop lands on the dialog element itself. So does a text
+        // selection dragged out of a field, which must not close the form and lose its input.
+        if (event.target === ref.current && pressedOnBackdrop.current) onClose();
+        pressedOnBackdrop.current = false;
       }}
     >
       <div className="flex max-h-[calc(100vh-48px)] flex-col">

@@ -269,9 +269,11 @@ test("likely problems first ranks pushback high and hides the reason until a ver
   await expect(queueRows(page).first()).toHaveAccessibleName(/^#1 /);
   await page.getByRole("combobox", { name: "Order" }).selectOption({ label: "likely problems first" });
 
-  // After #10 the customer wrote "no thats not what i asked".
-  await expect(queueRows(page).first()).toHaveAccessibleName(/^#10 /);
-  await queueRows(page).first().click();
+  // After #1 the customer wrote "thats wrong, the site says 30 days??" to an answer that also
+  // apologises, and after #10 "no thats not what i asked".
+  await expect(queueRows(page).nth(0)).toHaveAccessibleName(/^#1 /);
+  await expect(queueRows(page).nth(1)).toHaveAccessibleName(/^#10 /);
+  await queueRow(page, 10).click();
   await expect(openItemHeading(page)).toHaveText("#10");
   await expect(page.getByTestId("rank-reason")).toHaveCount(0);
   await expect(page.getByText("pushed back in the next message")).toHaveCount(0);

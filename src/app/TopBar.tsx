@@ -19,19 +19,23 @@ export function TopBar({ route, session }: TopBarProps) {
 
   return (
     <header
-      className="flex shrink-0 items-center gap-4 border-b border-border bg-bg px-4"
+      className="flex shrink-0 items-center gap-2 border-b border-border bg-bg px-3 min-[900px]:gap-4 min-[900px]:px-4"
       style={{ height: "var(--topbar-h)" }}
     >
-      <a href={hrefFor({ screen: "home" })} className="title text-lg no-underline" aria-label={`${APP_NAME} home`}>
+      <a
+        href={hrefFor({ screen: "home" })}
+        className="title shrink-0 text-lg no-underline"
+        aria-label={`${APP_NAME} home`}
+      >
         {APP_NAME}
       </a>
 
       {session && sessionId ? (
         <>
-          <span className="max-w-[28ch] truncate text-sm text-fg-2" title={session.name}>
+          <span className="min-w-0 max-w-[28ch] truncate text-sm text-fg-2" title={session.name}>
             {session.name}
           </span>
-          <nav className="flex items-center gap-1" aria-label="Session">
+          <nav className="flex shrink-0 items-center gap-1" aria-label="Session">
             <TabLink href={hrefFor({ screen: "review", sessionId })} active={route.screen === "review"}>
               review
             </TabLink>
@@ -39,7 +43,8 @@ export function TopBar({ route, session }: TopBarProps) {
               export
             </TabLink>
           </nav>
-          <span className="tnum text-xs text-fg-3" data-testid="progress">
+          {/* Below 900px the review screen's own bar carries the position instead. */}
+          <span className="tnum hidden text-xs text-fg-3 min-[900px]:inline" data-testid="progress">
             <span className="numeral text-fg">{session.counts.reviewed}</span> of {session.counts.total} reviewed
             {session.counts.bad > 0 ? <> · {session.counts.bad} bad</> : null}
             {session.counts.parked > 0 ? <> · {session.counts.parked} not sure</> : null}
@@ -50,25 +55,30 @@ export function TopBar({ route, session }: TopBarProps) {
       <div className="flex-1" />
 
       <span
-        className="hidden items-center gap-1.5 text-xs text-fg-3 md:inline-flex"
+        className="hidden items-center gap-1.5 text-xs text-fg-3 min-[900px]:inline-flex"
         title="Your chat history is stored in this browser only. Nothing is uploaded. Model calls, if you add a key, go straight from this page to the provider."
       >
         <Lock size={13} strokeWidth={1.5} aria-hidden />
         stays in this browser
       </span>
 
-      <button type="button" className="btn btn-secondary btn-sm" onClick={openSettings}>
+      <button
+        type="button"
+        className="btn btn-secondary btn-sm shrink-0 max-[899px]:w-7 max-[899px]:px-0"
+        aria-label={provider ? provider.model : "add a key"}
+        onClick={openSettings}
+      >
         <KeyRound aria-hidden />
-        {provider ? provider.model : "add a key"}
+        <span className="hidden min-[900px]:inline">{provider ? provider.model : "add a key"}</span>
       </button>
 
-      <a className="btn btn-ghost btn-sm" href={REPO_URL} target="_blank" rel="noreferrer">
+      <a className="btn btn-ghost btn-sm hidden min-[900px]:inline-flex" href={REPO_URL} target="_blank" rel="noreferrer">
         source
       </a>
 
       <button
         type="button"
-        className="btn btn-ghost btn-sm btn-icon"
+        className="btn btn-ghost btn-sm btn-icon shrink-0"
         onClick={toggleTheme}
         aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
       >

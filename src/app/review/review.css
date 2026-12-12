@@ -1,5 +1,10 @@
 /* The review screen: queue | open item | decision rail. Each column scrolls on its own and
-   the page never does. Below 1100px the rail moves under the item, into one scroll. */
+   the page never does. Below 1100px the rail moves under the item, into one scroll. Below
+   900px (layout.ts) the queue becomes a panel over the item and the verdicts a bar at the foot. */
+
+:root {
+  --verdict-bar-h: 61px;
+}
 
 .review {
   flex: 1;
@@ -85,6 +90,24 @@
   background: var(--color-accent);
 }
 
+.verdict-glyph {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.25;
+}
+
+svg.verdict-glyph[data-verdict="good"] {
+  color: var(--color-good);
+}
+
+svg.verdict-glyph[data-verdict="bad"] {
+  color: var(--color-bad);
+}
+
 .queue-row-n {
   flex: none;
   min-width: 3ch;
@@ -130,7 +153,7 @@
 .select {
   height: 30px;
   padding: 0 8px;
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-field-border);
   border-radius: var(--radius);
   background: var(--color-surface);
   font-size: var(--text-sm);
@@ -144,7 +167,8 @@
   padding-right: 34px;
 }
 
-.search-field .kbd {
+/* The hint's wrapper, not the key: an in-flow wrapper adds a line box under the field. */
+.search-field .key-hint {
   position: absolute;
   top: 50%;
   right: 8px;
@@ -343,6 +367,14 @@
   }
 }
 
+.comment-actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  /* The icon buttons are taller than the quote line; they must not make the row taller. */
+  margin: -4px -6px -4px 0;
+}
+
 .comment-quote {
   overflow: hidden;
   color: var(--color-fg-3);
@@ -374,6 +406,10 @@
 .verdict-row .verdict {
   height: 38px;
   padding: 0 8px;
+}
+
+.verdict-row .verdict svg {
+  stroke-width: 2;
 }
 
 .verdict-row .verdict[data-kind="good"][aria-pressed="true"] {
@@ -424,4 +460,103 @@
 .guide-keys td:first-child {
   width: 92px;
   white-space: nowrap;
+}
+
+/* --- One column, for phones ---------------------------------------- */
+
+@media (max-width: 899px) {
+  .review {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .queue-bar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-bg);
+  }
+
+  .queue-bar .btn {
+    height: 36px;
+  }
+
+  .queue {
+    display: none;
+  }
+
+  .queue[data-open="true"] {
+    position: fixed;
+    inset: var(--topbar-h) 0 0;
+    z-index: 30;
+    display: flex;
+    border-right: 0;
+    background: var(--color-bg);
+  }
+
+  .queue-overlay-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .queue-row {
+    padding-block: 11px;
+  }
+
+  .work {
+    flex: 1;
+    min-height: 0;
+    padding-bottom: calc(var(--verdict-bar-h) + env(safe-area-inset-bottom));
+  }
+
+  .item-inner {
+    padding: 16px 16px 24px;
+  }
+
+  .field-box {
+    padding: 12px 14px;
+  }
+
+  .item-footer {
+    position: static;
+    padding: 12px 16px;
+  }
+
+  .verdict-row {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 20;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--color-border);
+    background: var(--color-bg);
+  }
+
+  .verdict-row .verdict {
+    height: 44px;
+    font-size: var(--text-sm);
+  }
+
+  body:has(.review) .toast {
+    right: 12px;
+    bottom: calc(var(--verdict-bar-h) + 12px + env(safe-area-inset-bottom));
+    left: 12px;
+    transform: none;
+  }
+}
+
+/* No keyboard to press them on. */
+@media (max-width: 899px), (pointer: coarse) {
+  .key-hint,
+  .guide-keys {
+    display: none;
+  }
 }

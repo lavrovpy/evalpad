@@ -79,12 +79,15 @@
 
   --color-fg:     var(--color-stone-900);
   --color-fg-2:   var(--color-stone-700);
-  --color-fg-3:   var(--color-stone-500);
+  /* Between stone-500 and stone-600: stone-500 falls under 4.5:1 for 12px text on the
+     tinted surfaces (bg-muted, accent-soft); this keeps 4.6:1 or more on all of them. */
+  --color-fg-3:   #6b675c;
   --color-fg-inv: var(--color-stone-50);
 
   --color-accent:       var(--color-ember-500);
   --color-accent-hover: var(--color-ember-600);
-  --color-accent-fg:    #ffffff;
+  /* White on ember-500 is 3.1:1; stone-950 is 6.2:1, and 4.9:1 on the hover. */
+  --color-accent-fg:    var(--color-stone-950);
   --color-accent-soft:  var(--color-ember-100);
 
   --color-success: #0a7c5a;
@@ -153,11 +156,11 @@
      Pattern A (outline + offset) is the default; Pattern B (box-shadow
      layered halo) is available as --focus-ring-shadow for cases where
      the element needs its own box-shadow overlap. */
-  --focus-ring-color:  var(--color-ember-400);   /* #ff7a2e */
+  --focus-ring-color:  var(--color-ember-600);   /* ember-400 in dark mode */
   --focus-ring-width:  2px;
   --focus-ring-offset: 2px;
   --focus-ring-shadow: 0 0 0 var(--focus-ring-offset) var(--color-bg),
-                       0 0 0 calc(var(--focus-ring-offset) + var(--focus-ring-width)) var(--color-ember-400);
+                       0 0 0 calc(var(--focus-ring-offset) + var(--focus-ring-width)) var(--focus-ring-color);
 
   /* ------ Easing (for transition-timing utilities) ------ */
   --ease-ab: cubic-bezier(0.2, 0, 0, 1);
@@ -286,6 +289,8 @@
   --color-accent-fg:    var(--color-stone-950);
   --color-accent-soft:  rgba(255,122,46,0.14);
 
+  --focus-ring-color: var(--color-ember-400);
+
   --color-success: #34d399;
   --color-warning: #f59e0b;
   --color-danger:  #f87171;
@@ -386,7 +391,8 @@
   /* ============================================================
      Focus -- ONE rule for the whole system.
      Paired with :focus-visible so mouse clicks don't flash the ring.
-     Meets WCAG 2.2: >=2px thickness, >=3:1 contrast via the bg halo.
+     Meets WCAG 2.2: >=2px thickness, and >=3:1 against the page and
+     the surfaces it sits on (ember-600 in light mode, ember-400 in dark).
      ============================================================ */
   *:focus { outline: none; }
   *:focus-visible {

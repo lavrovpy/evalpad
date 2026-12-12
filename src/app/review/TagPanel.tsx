@@ -3,7 +3,7 @@
 // normal view so each chip is the only button that carries its tag's name.
 
 import { Trash2 } from "lucide-react";
-import { useId, useState, type KeyboardEvent, type Ref } from "react";
+import { useId, useRef, useState, type KeyboardEvent, type Ref } from "react";
 
 import type { TagDef } from "../../contracts/review";
 import { KeyHint } from "./KeyHint";
@@ -25,6 +25,7 @@ export function TagPanel({ tags, applied, counts, newTagRef, onToggle, onCreate,
   const headingId = useId();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
+  const toggleRef = useRef<HTMLButtonElement>(null);
 
   const onNewTagKey = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== "Enter") return;
@@ -43,8 +44,14 @@ export function TagPanel({ tags, applied, counts, newTagRef, onToggle, onCreate,
         <h3 id={headingId} className="eyebrow">
           failure tags
         </h3>
-        {tags.length > 0 ? (
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing((value) => !value)}>
+        {/* Stays while editing, even with no tag left: it is where focus goes after a delete. */}
+        {tags.length > 0 || editing ? (
+          <button
+            ref={toggleRef}
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setEditing((value) => !value)}
+          >
             {editing ? "Done" : "edit tags"}
           </button>
         ) : null}
@@ -58,7 +65,10 @@ export function TagPanel({ tags, applied, counts, newTagRef, onToggle, onCreate,
               tag={tag}
               count={counts[tag.id] ?? 0}
               onRename={(name) => onRename(tag, name)}
-              onDelete={() => onDelete(tag)}
+              onDelete={() => {
+                toggleRef.current?.focus();
+                onDelete(tag);
+              }}
             />
           ))}
         </ul>
@@ -113,6 +123,7 @@ interface TagEditRowProps {
 function TagEditRow({ tag, count, onRename, onDelete }: TagEditRowProps) {
   const [confirming, setConfirming] = useState(false);
   const [taken, setTaken] = useState(false);
+  const deleteRef = useRef<HTMLButtonElement>(null);
 
   const commit = (input: HTMLInputElement) => {
     const name = input.value.trim();
@@ -145,6 +156,7 @@ function TagEditRow({ tag, count, onRename, onDelete }: TagEditRowProps) {
           }}
         />
         <button
+          ref={deleteRef}
           type="button"
           className="btn btn-ghost btn-sm btn-icon"
           aria-label={`Delete tag ${tag.name}`}
@@ -166,7 +178,14 @@ function TagEditRow({ tag, count, onRename, onDelete }: TagEditRowProps) {
             <button type="button" className="btn btn-secondary btn-sm" onClick={onDelete}>
               Delete
             </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirming(false)}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => {
+                deleteRef.current?.focus();
+                setConfirming(false);
+              }}
+            >
               Keep
             </button>
           </div>

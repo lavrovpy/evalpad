@@ -25,7 +25,7 @@ export function templateInstructions(evidence: Evidence): Instruction[] {
     title: pattern.tag,
     change:
       pattern.fix ??
-      askedFor(itemsOf(pattern.items)) ??
+      reviewerWords(itemsOf(pattern.items)) ??
       `The reviewer tagged these items ${quoted(pattern.tag)} and wrote no fix. Read their evidence before changing anything.`,
     where,
     items: [...pattern.items],
@@ -36,7 +36,7 @@ export function templateInstructions(evidence: Evidence): Instruction[] {
     instructions.push({
       title: UNTAGGED_TITLE,
       change:
-        askedFor(itemsOf(evidence.untagged)) ??
+        reviewerWords(itemsOf(evidence.untagged)) ??
         "The reviewer marked these items bad without a tag and wrote no fix. Read their evidence before changing anything.",
       where,
       items: [...evidence.untagged],
@@ -46,8 +46,12 @@ export function templateInstructions(evidence: Evidence): Instruction[] {
   return instructions;
 }
 
+/**
+ * One case per bad item the reviewer gave a reason for. An item marked bad with no tag,
+ * comment or note gets none: a judge would have nothing to check it against.
+ */
 export function templateEvalCases(evidence: Evidence): EvalCase[] {
-  return evidence.bad.map((item) => {
+  return evidence.bad.filter(hasReason).map((item) => {
     const suggestions = distinct(item.comments.map((c) => c.suggestion?.trim() ?? ""));
     return {
       id: caseId(item.n),
@@ -58,14 +62,17 @@ export function templateEvalCases(evidence: Evidence): EvalCase[] {
       intent: templateIntent(item, evidence),
       must: suggestions.map((s) => `Says something to the effect of ${asExample(s)}.`),
       mustNot: distinct(item.comments.map(mustNotLine)),
-      forbiddenStrings: distinct(
-        item.comments
-          .filter((c) => c.forbid && c.field === "response" && !c.orphaned)
-          .map((c) => c.quote),
-      ),
+      forbiddenStrings: reviewerForbidden(item),
       origin: "reviewer",
     };
   });
+}
+
+/** The passages of the response the reviewer said a good answer never contains. */
+export function reviewerForbidden(item: EvidenceItem): string[] {
+  return distinct(
+    item.comments.filter((c) => c.forbid && c.field === "response" && !c.orphaned).map((c) => c.quote),
+  );
 }
 
 /** Where the change goes: the reviewer's own description, or a plain statement that there is none. */
@@ -80,12 +87,22 @@ export function caseId(n: number): string {
   return `case-${String(n).padStart(3, "0")}`;
 }
 
-/** What a judge should look for, from the most specific thing the reviewer wrote about the item. */
+/** True when the reviewer said anything about why the item is bad. */
+export function hasReason(item: EvidenceItem): boolean {
+  return (
+    item.tags.length > 0 ||
+    Boolean(item.note) ||
+    item.comments.some((c) => c.body.trim() !== "" || (c.suggestion?.trim() ?? "") !== "")
+  );
+}
+
+/**
+ * What a judge should look for. The tag's fix comes before any suggested wording: the fix is
+ * the change the instruction asks for, so the case tests that change, and the wording stays
+ * an example under "must".
+ */
 export function templateIntent(item: EvidenceItem, evidence: Evidence): string {
   if (item.note) return item.note;
-
-  const suggestion = item.comments.find((c) => c.suggestion?.trim())?.suggestion?.trim();
-  if (suggestion) return `A good answer says something to the effect of ${asExample(suggestion)}.`;
 
   const fix = item.tags
     .map((name) => evidence.patterns.find((p) => p.tag === name)?.fix)
@@ -123,15 +140,31 @@ function mustNotLine(comment: EvidenceComment): string {
     : `Miss what the reviewer pointed out about ${quoted(comment.quote)} in the prompt: ${quoted(body)}`;
 }
 
-function askedFor(items: EvidenceItem[]): string | undefined {
-  const words = distinct(
-    items.flatMap((item) => [
-      ...item.comments.map((c) => c.suggestion?.trim() ?? ""),
-      item.note ?? "",
-    ]),
-  ).slice(0, MAX_QUOTED);
-  if (words.length === 0) return undefined;
-  return `Make the answers do what the reviewer asked for on these items: ${listOf(words.map(quoted))}`;
+/**
+ * With no fix for the tag, the change is the reviewer's own words, each kind labelled. A
+ * suggestion answers one item: quoted bare as the change, an agent pastes it into the
+ * prompt as a canned reply.
+ */
+function reviewerWords(items: EvidenceItem[]): string | undefined {
+  const wrong = distinct(items.flatMap((item) => item.comments.map((c) => c.body.trim())));
+  const notes = distinct(items.map((item) => item.note ?? ""));
+  const suggestions = distinct(items.flatMap((item) => item.comments.map((c) => c.suggestion?.trim() ?? "")));
+  const parts = [
+    quotedList("What is wrong, in the reviewer's words:", wrong.map(quoted)),
+    quotedList("What a good answer would do:", notes.map(quoted)),
+    quotedList(
+      "Wording the reviewer suggested for single answers, not text to add to the prompt:",
+      suggestions.map(asExample),
+    ),
+  ].filter((part) => part !== "");
+  return parts.length > 0 ? parts.join(" ") : undefined;
+}
+
+function quotedList(lead: string, quotes: string[]): string {
+  if (quotes.length === 0) return "";
+  if (quotes.length <= MAX_QUOTED) return `${lead} ${listOf(quotes)}`;
+  const more = quotes.length - MAX_QUOTED;
+  return `${lead} ${quotes.slice(0, MAX_QUOTED).join(", ")}, and ${more} more in the evidence.`;
 }
 
 function quoted(text: string): string {

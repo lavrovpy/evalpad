@@ -126,8 +126,12 @@ function findColumn(names: string[], candidates: string[]): number {
 
 function findColumns(header: string[]) {
   const names = header.map(normalizeName);
+  // Next to a message column, "user" names the speaker, not what they wrote.
+  const prompt = findColumn(names, names.includes("message") ? PROMPT_NAMES.filter((n) => n !== "user") : PROMPT_NAMES);
   return {
-    prompt: findColumn(names, PROMPT_NAMES),
+    prompt,
+    // In the instruction/input/output layout the instruction is the request and the input its material.
+    instruction: names[prompt] === "input" ? names.indexOf("instruction") : -1,
     response: findColumn(names, RESPONSE_NAMES),
     system: findColumn(names, SYSTEM_NAMES),
     conversation: findColumn(names, CONVERSATION_NAMES),
@@ -177,7 +181,9 @@ function parse(text: string): ParseResult {
   let withoutResponse = 0;
 
   for (const row of rows.slice(1)) {
-    const prompt = cellAt(row, columns.prompt).trim();
+    const input = cellAt(row, columns.prompt).trim();
+    const instruction = cellAt(row, columns.instruction).trim();
+    const prompt = instruction === "" ? input : input === "" ? instruction : `${instruction}\n\n${input}`;
     const response = cellAt(row, columns.response).trim();
     if (prompt === "") {
       withoutPrompt += 1;

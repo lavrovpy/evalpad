@@ -1,6 +1,7 @@
 // The decision rail: the verdict, failure tags, the note, why triage ranked the item (only
 // after a verdict), the guide and the import notes.
 
+import { Check, X } from "lucide-react";
 import { useId, type Ref } from "react";
 
 import type { Item, ParseWarning } from "../../contracts/items";
@@ -78,6 +79,7 @@ export function DecisionRail({
             aria-keyshortcuts="g"
             onClick={() => onVerdict(verdict === "good" ? null : "good")}
           >
+            {verdict === "good" ? <Check aria-hidden /> : null}
             Good
             <KeyHint>g</KeyHint>
           </button>
@@ -89,6 +91,7 @@ export function DecisionRail({
             aria-keyshortcuts="b"
             onClick={() => onVerdict(verdict === "bad" ? null : "bad")}
           >
+            {verdict === "bad" ? <X aria-hidden /> : null}
             Bad
             <KeyHint>b</KeyHint>
           </button>
@@ -119,13 +122,11 @@ export function DecisionRail({
       />
 
       <section className="rail-section">
-        <div className="flex items-center justify-between">
-          <label className="field-label" htmlFor={noteId}>
+        <div className="mb-1.5 flex items-center justify-between">
+          <label className="field-label mb-0" htmlFor={noteId}>
             What a good answer would do
           </label>
-          <span className="mb-1.5">
-            <KeyHint>n</KeyHint>
-          </span>
+          <KeyHint>n</KeyHint>
         </div>
         <textarea
           ref={noteRef}

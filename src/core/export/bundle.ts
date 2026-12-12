@@ -18,6 +18,7 @@ export function buildBundle(input: {
   instructions: Instruction[];
   evalCases: EvalCase[];
   exportedAt: string;
+  labelsChangedAfterInstructions?: boolean;
 }): ExportBundle {
   const { session, evidence } = input;
   const { tags, reviews } = session.state;
@@ -69,5 +70,6 @@ export function buildBundle(input: {
     items,
     instructions: input.instructions,
     evalCases: input.evalCases,
+    ...(input.labelsChangedAfterInstructions ? { labelsChangedAfterInstructions: true as const } : {}),
   };
 }

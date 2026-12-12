@@ -96,9 +96,29 @@ const PUSHBACK_START = new RegExp(
   "u",
 );
 
-// Curly apostrophes are folded so "I can’t" and "I can't" are one phrase.
+// People often type contractions without the apostrophe. Only forms that are not English
+// words on their own are listed, so restoring one never changes a word that was meant:
+// "cant", "wont" and "its" are words and stay out.
+const APOSTROPHE_FREE_FORMS: Record<string, string> = {
+  thats: "that's",
+  didnt: "didn't",
+  doesnt: "doesn't",
+  dont: "don't",
+  isnt: "isn't",
+  wasnt: "wasn't",
+};
+
+const APOSTROPHE_FREE_WORD = new RegExp(
+  `(?<![\\p{L}\\p{N}'])(?:${Object.keys(APOSTROPHE_FREE_FORMS).join("|")})(?![\\p{L}\\p{N}'])`,
+  "gu",
+);
+
+// Curly apostrophes are folded so "I can’t" and "I can't" are one phrase, and so is "thats".
 function fold(text: string): string {
-  return text.toLowerCase().replace(/[‘’]/g, "'");
+  return text
+    .toLowerCase()
+    .replace(/[‘’]/g, "'")
+    .replace(APOSTROPHE_FREE_WORD, (word) => APOSTROPHE_FREE_FORMS[word] ?? word);
 }
 
 function collapse(text: string): string {

@@ -7,7 +7,6 @@ import { DEFAULT_MARKDOWN_OPTIONS, type ModelInstructions } from "../../contract
 import { buildBundle } from "../../core/export/bundle";
 import { buildEvidence, evidenceHash } from "../../core/export/evidence";
 import { buildMarkdown } from "../../core/export/markdown";
-import { templateEvalCases, templateInstructions } from "../../core/export/template";
 import { useToast } from "../../ui/Toast";
 import { useApp } from "../AppContext";
 import { now } from "../ids";
@@ -15,7 +14,7 @@ import { hrefFor } from "../route";
 import { useSessionApi } from "../SessionContext";
 import { ActionBar } from "./ActionBar";
 import { browserCopyEnv, copyText } from "./clipboard";
-import { exportStats, failureRows, pickSource, type SourceChoice } from "./derive";
+import { exportContent, exportStats, failureRows, pickSource, type SourceChoice } from "./derive";
 import { EvalCasesOption } from "./EvalCasesOption";
 import { ExportPreview } from "./ExportPreview";
 import { FailurePatterns } from "./FailurePatterns";
@@ -38,33 +37,39 @@ export function ExportScreen() {
 
   const evidence = useMemo(() => buildEvidence(session), [session]);
   const currentHash = useMemo(() => evidenceHash(evidence), [evidence]);
-  const fromWords = useMemo(
-    () => ({ instructions: templateInstructions(evidence), evalCases: templateEvalCases(evidence) }),
-    [evidence],
-  );
   const rows = useMemo(() => failureRows(session, evidence), [session, evidence]);
   const stats = useMemo(() => exportStats(session, evidence), [session, evidence]);
 
   const model = session.state.modelInstructions;
   const { source, stale } = pickSource({ model, currentHash, choice });
-  const written = source === "model" ? model : undefined;
-  const instructions = written ? written.instructions : fromWords.instructions;
-  const evalCases = written ? written.evalCases : fromWords.evalCases;
+  const content = useMemo(() => exportContent({ evidence, model, source, stale }), [evidence, model, source, stale]);
 
   const markdown = useMemo(
     () =>
       buildMarkdown({
         evidence,
-        instructions,
-        evalCases,
+        instructions: content.instructions,
+        evalCases: content.evalCases,
         options: { ...DEFAULT_MARKDOWN_OPTIONS, includeEvalCases, exportedAt },
-        written: written ? { model: written.model, check: written.check } : undefined,
+        written: content.written,
       }),
-    [evidence, instructions, evalCases, includeEvalCases, exportedAt, written],
+    [evidence, content, includeEvalCases, exportedAt],
   );
   const json = useMemo(
-    () => JSON.stringify(buildBundle({ session, evidence, instructions, evalCases, exportedAt }), null, 2),
-    [session, evidence, instructions, evalCases, exportedAt],
+    () =>
+      JSON.stringify(
+        buildBundle({
+          session,
+          evidence,
+          instructions: content.instructions,
+          evalCases: content.evalCases,
+          exportedAt,
+          labelsChangedAfterInstructions: content.written?.recheck !== undefined,
+        }),
+        null,
+        2,
+      ),
+    [session, evidence, content, exportedAt],
   );
 
   const onWritten = useCallback(

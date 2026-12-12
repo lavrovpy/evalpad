@@ -10,8 +10,10 @@ import type {
   ToolEvent,
 } from "../../contracts/items";
 import {
+  attachmentAnswerWarning,
   isRecord,
   promptWithoutResponseWarning,
+  responseWithoutPromptWarning,
   str,
   toolEvent,
   unreadableRecordWarning,
@@ -41,6 +43,9 @@ const DEFAULT_SESSION = "session";
 const DETECT_MAX_LINES = 50;
 const DETECT_MAX_CHARS = 1_000_000;
 
+const COMMAND_NAME = /<command-name>([\s\S]*?)<\/command-name>/;
+const COMMAND_ARGS = /<command-args>([\s\S]*?)<\/command-args>/;
+
 const isInjected = (text: string): boolean => {
   const head = text.trimStart();
   return INJECTED_PREFIXES.some((prefix) => head.startsWith(prefix));
@@ -53,12 +58,44 @@ interface OpenItem {
   model?: string;
   responseParts: string[];
   tools: ToolEvent[];
+  /** A slash command. Local ones (/model, /clear) get no model text, so an empty one is not a skipped prompt. */
+  command?: boolean;
 }
 
 interface SessionState {
   conversation: Conversation;
   open?: OpenItem;
+  /** The last user turn held only images, so the answer after it goes with no prompt. */
+  afterAttachment: boolean;
+  /** Assistant text with no open item has been counted since the last user turn. */
+  strayCounted: boolean;
 }
+
+/**
+ * A slash command as the user ran it ("/review src/csv.ts"), from the tags Claude Code
+ * records. The expanded prompt the model saw follows on an isMeta line, which is skipped.
+ */
+function commandPrompt(content: unknown): string | undefined {
+  const texts =
+    typeof content === "string"
+      ? [content]
+      : Array.isArray(content)
+        ? content.filter(isRecord).filter((block) => block.type === "text").map((block) => str(block.text) ?? "")
+        : [];
+  for (const text of texts) {
+    if (!isInjected(text)) continue;
+    const name = COMMAND_NAME.exec(text)?.[1]?.trim();
+    if (!name) continue;
+    const args = COMMAND_ARGS.exec(text)?.[1]?.trim() ?? "";
+    return args === "" ? name : `${name} ${args}`;
+  }
+  return undefined;
+}
+
+const isImageOnly = (content: unknown): boolean =>
+  Array.isArray(content) &&
+  content.some((block) => isRecord(block) && block.type === "image") &&
+  !content.some((block) => isRecord(block) && block.type === "tool_result");
 
 /** The user's own words in a user line, or undefined when the line is not a prompt. */
 function promptText(content: unknown): string | undefined {
@@ -106,6 +143,8 @@ function parse(text: string): ParseResult {
   const toolNames = new Map<string, string>();
   let badLines = 0;
   let images = 0;
+  let strayResponses = 0;
+  let attachmentAnswers = 0;
 
   for (const line of text.split("\n")) {
     if (line.trim() === "") continue;
@@ -131,7 +170,7 @@ function parse(text: string): ParseResult {
     const sessionId = str(record.sessionId) ?? DEFAULT_SESSION;
     let session = sessions.get(sessionId);
     if (!session) {
-      session = { conversation: { id: sessionId } };
+      session = { conversation: { id: sessionId }, afterAttachment: false, strayCounted: false };
       sessions.set(sessionId, session);
     }
     const item = session.open;
@@ -141,10 +180,19 @@ function parse(text: string): ParseResult {
       if (message.model === SYNTHETIC_MODEL || record.isApiErrorMessage === true) continue;
       const model = str(message.model);
       if (model !== undefined) session.conversation.model ??= model;
-      if (!item) continue;
-      if (model !== undefined) item.model ??= model;
       const blocks = typeof content === "string" ? [{ type: "text", text: content }] : content;
       if (!Array.isArray(blocks)) continue;
+      if (!item) {
+        // One answer is often spread over several lines: it is counted once.
+        const hasText = blocks.some((b) => isRecord(b) && b.type === "text" && (str(b.text) ?? "").trim() !== "");
+        if (hasText && !session.strayCounted) {
+          session.strayCounted = true;
+          if (session.afterAttachment) attachmentAnswers += 1;
+          else strayResponses += 1;
+        }
+        continue;
+      }
+      if (model !== undefined) item.model ??= model;
       for (const block of blocks) {
         if (!isRecord(block)) continue;
         if (block.type === "text") {
@@ -169,8 +217,18 @@ function parse(text: string): ParseResult {
       }
     }
     if (record.isMeta === true || record.isCompactSummary === true) continue;
-    const prompt = promptText(content);
-    if (prompt === undefined) continue;
+    const command = commandPrompt(content);
+    const prompt = command ?? promptText(content);
+    if (prompt === undefined) {
+      // An image sent alone after an answer is a new turn with no words to review. Sent
+      // before any answer, it belongs to the prompt still waiting for one.
+      if (isImageOnly(content) && (!item || item.responseParts.length > 0)) {
+        session.open = undefined;
+        session.afterAttachment = true;
+        session.strayCounted = false;
+      }
+      continue;
+    }
     const timestamp = str(record.timestamp);
     session.open = {
       prompt,
@@ -178,17 +236,20 @@ function parse(text: string): ParseResult {
       ...(timestamp !== undefined ? { timestamp } : {}),
       responseParts: [],
       tools: [],
+      ...(command !== undefined ? { command: true } : {}),
     };
+    session.afterAttachment = false;
+    session.strayCounted = false;
     prompts.push(session.open);
   }
 
   const items: ItemDraft[] = [];
   const turns = new Map<string, number>();
   let skipped = 0;
-  for (const { prompt, conversationId, timestamp, model, responseParts, tools } of prompts) {
+  for (const { prompt, conversationId, timestamp, model, responseParts, tools, command } of prompts) {
     const response = responseParts.join("\n\n").trim();
     if (response === "") {
-      skipped += 1;
+      if (command !== true) skipped += 1;
       continue;
     }
     const turn = turns.get(conversationId) ?? 0;
@@ -208,6 +269,8 @@ function parse(text: string): ParseResult {
   if (badLines > 0) warnings.push(unreadableRecordWarning(badLines));
   if (skipped > 0) warnings.push(promptWithoutResponseWarning(skipped));
   if (images > 0) warnings.push(unsupportedContentWarning(images));
+  if (attachmentAnswers > 0) warnings.push(attachmentAnswerWarning(attachmentAnswers));
+  if (strayResponses > 0) warnings.push(responseWithoutPromptWarning(strayResponses));
 
   const conversations = [...sessions.values()]
     .map((s) => s.conversation)

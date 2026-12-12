@@ -50,19 +50,35 @@ export function buildEvidence(session: Session): Evidence {
   }
 
   const target = state.target?.trim();
-  const ranked = state.view.order === "likely-problems";
   return {
     sessionName: meta.name,
     format: meta.format,
     counts,
     order: state.view.order,
-    ...(ranked && state.ranking ? { rankedBy: state.ranking.source } : {}),
+    // The order now is not necessarily the order the reviewer worked in, so any ranking the
+    // session has is named: the reviewer may have followed it.
+    ...(state.ranking ? { rankedBy: state.ranking.source } : {}),
     ...(target ? { target } : {}),
     patterns: failurePatterns(itemsByTag, state.tags),
     untagged: bad.filter((b) => b.tags.length === 0).map((b) => b.n),
     bad,
     goodWithNotes,
   };
+}
+
+/**
+ * Items with a comment or a note but no verdict, set-aside ones included, by number. The
+ * Markdown carries only labelled items, so their words do not reach the agent; the JSON
+ * bundle keeps them.
+ */
+export function notesWithoutVerdict(session: Session): number[] {
+  const numbers: number[] = [];
+  for (const item of sortByNumber(session.corpus.items)) {
+    const review = session.state.reviews[item.id];
+    if (!review || labelOf(review) !== undefined) continue;
+    if (review.comments.length > 0 || noteOf(review) !== undefined) numbers.push(item.n);
+  }
+  return numbers;
 }
 
 /**

@@ -57,11 +57,11 @@ export function HowItWorks() {
 function Steps() {
   const id = useId();
   return (
-    <section aria-labelledby={id}>
+    <section aria-labelledby={id} className="flex flex-col gap-4">
       <h2 id={id} className="eyebrow">
         How it works
       </h2>
-      <ol className="steps mt-5 grid gap-8 md:grid-cols-3">
+      <ol className="steps grid gap-8 md:grid-cols-3">
         <li className="flex flex-col gap-1.5">
           <h3 className="step-title">Paste or drop history</h3>
           <p className="home-prose">A session log, an export or a transcript. It is read here, in your browser.</p>
@@ -87,20 +87,22 @@ function Steps() {
 function Privacy() {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-3">
+    <section aria-labelledby={id} className="flex flex-col gap-4">
       <h2 id={id} className="eyebrow">
         Where your text goes
       </h2>
-      <p className="home-prose">
-        What you paste is stored in this browser, in IndexedDB, and nowhere else. There is no server and no analytics.
-        Without a key, the page sends your text nowhere.
-      </p>
-      <p className="home-prose">
-        With a key, three features send text from this page straight to the provider you chose: finding prompts in a
-        layout the app does not know sends the pasted text; ranking sends the first 300 items, shortened; writing
-        instructions sends the bad items with your labels and comments. The key is kept in this browser’s local
-        storage.
-      </p>
+      <div className="flex flex-col gap-3">
+        <p className="home-prose">
+          What you paste is stored in this browser, in IndexedDB, and nowhere else. There is no server and no
+          analytics. Without a key, the page sends your text nowhere.
+        </p>
+        <p className="home-prose">
+          With a key, three features send text from this page straight to the provider you chose: finding prompts in a
+          layout the app does not know sends the pasted text; ranking sends the first 300 items, shortened; writing
+          instructions sends the bad items with your labels and comments. The key is kept in this browser’s local
+          storage.
+        </p>
+      </div>
     </section>
   );
 }

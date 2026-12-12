@@ -16,6 +16,12 @@ Each line is a choice made while building v1 that the owner may want to reverse,
 - **A model's instructions are checked before they are shown.** Citations of items that are not bad items of the review are removed, and forbidden strings that are not exact text of the cited response are removed. The export says how many were removed. Reason: the same rule as parsing: a model's claim about the evidence is verified against the evidence.
 - **The Markdown clips long prompts and responses at 700 characters.** The clip is marked, comment quotes are never clipped, and the JSON export holds everything. Reason: an agent's context is better spent on thirty short pieces of evidence than on three long ones.
 - **The sample starts with no labels.** Reason: a pre-filled answer is exactly what the product tells reviewers to avoid.
+- **A bad item with no tag, comment or note gets no eval case.** The export names those items instead. Reason: a judge has nothing to check such a case against.
+- **An eval case's intent is the reviewer's note, then the tag's fix, then the tag names.** Suggested wording stays under "must" as an example. Reason: the case should test the change the instruction asks for, and a judge reads a bare example as the only accepted answer.
+- **Model-written instructions are checked again when labels change after they were written.** Citations and cases of items that are no longer bad are removed before export, and the export says so. Reason: a stale draft would otherwise be exported as checked.
+- **A slash command in a Claude Code session is its own item when the model answered it.** The prompt is the command and its arguments. Reason: the answer would otherwise be glued to the previous exchange.
+- **The answer to a message that held only an image or a file is skipped and counted in a warning.** Reason: the app cannot show the prompt, and an answer without its prompt cannot be judged.
+- **Pressing `c` with the prompt or response focused and nothing selected comments on the whole field.** Reason: selecting a passage needs a pointer, and commenting should not.
 - **An item's id is a hash of its prompt and response.** Reason: importing the same history again gives the same ids, so exported labels stay attached to the same exchanges.
 
 ## Technical
@@ -30,3 +36,7 @@ Each line is a choice made while building v1 that the owner may want to reverse,
 - **No state library and no router.** A pure reducer, a hook and `useSyncExternalStore`. Reason: four runtime dependencies in total (React, React DOM, the Anthropic SDK, Lucide icons).
 - **The end-to-end tests run against the production build under `/evalpad/`.** Reason: the same sub-path as GitHub Pages, so a wrong asset path fails in CI and not after a deploy.
 - **TypeScript 6, not 7.** Reason: typescript-eslint 8 does not support TypeScript 7 yet.
+- **A change made just before a reload is kept in `localStorage` until the next load.** Reason: a browser drops an IndexedDB write that starts while the page unloads, so the label would be lost. Comment drafts are kept the same way. Deleting a session removes both.
+- **A second tab on the same session cannot save over the first.** Its save is refused and a banner asks for a reload. Reason: the alternative is one tab silently undoing the other's labels.
+- **Three colour tokens differ from the ab design system, for contrast.** Text on the primary button is dark (6.2:1 on ember, where white is 3.1:1), the quietest text colour is one step darker (4.6:1 or more on every surface used), and field borders use stone-500. Reason: WCAG AA. Reverting them is three lines in `src/styles`.
+- **The review screen has a single-column layout below 900px.** The queue opens as a panel and the verdict buttons sit in a bar at the foot. Reason: people open a public link on a phone first. It is tested in Chromium's phone emulation only.

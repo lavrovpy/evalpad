@@ -1,10 +1,11 @@
 // The review screen: the queue, the open item and the decision rail. It owns what spans the
-// three: the keyboard, the text selection and the comment composer, and the undo toast.
+// three: the keyboard, the text selection and the comment drafts, the undo toast, and the
+// one-column layout below 900px, where the queue is a panel opened from a bar at the top.
 
 import "./review.css";
 
-import { ChevronLeft, ChevronRight, Redo2, Undo2 } from "lucide-react";
-import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, ListFilter, Redo2, Undo2 } from "lucide-react";
+import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { Comment, ReviewAction, ReviewState, TagDef } from "../../contracts/review";
 import { makeComment } from "../../core/review/anchor";
@@ -15,16 +16,20 @@ import { useApp } from "../AppContext";
 import { newId, now } from "../ids";
 import { navigate } from "../route";
 import { useSessionApi } from "../SessionContext";
+import { canForbid } from "./commentScope";
 import type { CommentDraft } from "./Comments";
 import { conversationIndex, placeInConversation } from "./conversation";
 import { DecisionRail } from "./DecisionRail";
+import { readDrafts, withDraft, withoutDraft, writeDrafts, type Draft, type Drafts } from "./drafts";
 import { readGuideOpen, writeGuideOpen } from "./guideState";
-import { ItemView, type FieldComposer } from "./ItemView";
+import { ItemView } from "./ItemView";
 import { KeyHint } from "./KeyHint";
 import { commandFor, type Command } from "./keys";
-import { QueuePane } from "./Queue";
+import { useNarrow } from "./layout";
+import { QUEUE_ID, QueuePane } from "./Queue";
 import { placePopover } from "./popover";
 import { endRect, selectionInFields, type Field, type FieldTarget } from "./selection";
+import { everyItemDecided } from "./status";
 import { toastFor } from "./undoToast";
 
 /** The floating Comment button, measured: it is placed before it renders. */
@@ -39,8 +44,6 @@ interface SelectionState {
   left: number;
 }
 
-type ComposerState = FieldComposer & { itemId: string };
-
 const storage = () => window.localStorage;
 
 export function ReviewScreen() {
@@ -54,7 +57,14 @@ export function ReviewScreen() {
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const promptRef = useRef<HTMLDivElement>(null);
   const responseRef = useRef<HTMLDivElement>(null);
+  const itemScrollRef = useRef<HTMLElement>(null);
+  const workRef = useRef<HTMLDivElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const queueButtonRef = useRef<HTMLButtonElement>(null);
+  /** Focus to move once the next render is on screen: the element it needs may not exist yet. */
+  const focusAfterRender = useRef<(() => void) | null>(null);
   const guideId = useId();
+  const narrow = useNarrow();
 
   const itemsById = useMemo(() => new Map(corpus.items.map((item) => [item.id, item])), [corpus]);
   const conversations = useMemo(() => conversationIndex(corpus.items), [corpus]);
@@ -80,12 +90,33 @@ export function ReviewScreen() {
   );
   const place = useMemo(() => (item ? placeInConversation(conversations, item) : null), [conversations, item]);
 
+  const sessionId = session.meta.id;
   const [guideOpen, setGuideOpen] = useState(() => readGuideOpen(storage));
-  const [composerState, setComposer] = useState<ComposerState | null>(null);
+  const [drafts, setDrafts] = useState<Drafts>(() => readDrafts(storage, sessionId));
   const [selectionState, setSelection] = useState<SelectionState | null>(null);
-  // Both belong to the item they were made on, and lapse when another item opens.
-  const composer = composerState && item && composerState.itemId === item.id ? composerState : null;
+  const [queueOpen, setQueueOpen] = useState(false);
+  const overlay = narrow && queueOpen;
+  // Drafts are per item, so one waits while another item is open. An edit draft whose comment
+  // is gone (deleted, or undone) shows no composer.
+  const draft = item ? drafts[item.id] : undefined;
+  const composer = useMemo(() => (draft && isLive(draft, review?.comments ?? []) ? draft : null), [draft, review]);
+  // A selection belongs to the item it was made on, and lapses when another item opens.
   const selection = selectionState && item && selectionState.itemId === item.id && !composer ? selectionState : null;
+
+  useEffect(() => writeDrafts(storage, sessionId, drafts), [sessionId, drafts]);
+
+  useLayoutEffect(() => {
+    const run = focusAfterRender.current;
+    focusAfterRender.current = null;
+    run?.();
+  });
+
+  // Each item opens at its top. Keyed on the item alone, so a verdict or a comment does not jump.
+  const itemId = item?.id;
+  useEffect(() => {
+    if (itemScrollRef.current) itemScrollRef.current.scrollTop = 0;
+    if (workRef.current) workRef.current.scrollTop = 0;
+  }, [itemId]);
 
   // --- Review steps and the undo toast ---------------------------------------------------
 
@@ -144,60 +175,127 @@ export function ReviewScreen() {
 
   // --- Comments --------------------------------------------------------------------------
 
+  const fieldRegion = (field: Field) => (field === "prompt" ? promptRef.current : responseRef.current);
+  const focusComposer = () =>
+    itemScrollRef.current?.querySelector<HTMLTextAreaElement>("[data-composer] textarea")?.focus();
+
+  const startDraft = (itemId: string, next: Draft) => {
+    setDrafts((current) => withDraft(current, itemId, next));
+    focusAfterRender.current = focusComposer;
+  };
+
+  const dropDraft = () => {
+    if (item) setDrafts((current) => withoutDraft(current, item.id));
+  };
+
   const openComposer = () => {
     if (!selection) return;
     const { itemId, field, start, end } = selection;
-    setComposer({ itemId, field, mode: "new", start, end });
+    startDraft(itemId, { field, mode: "new", start, end, body: "", suggestion: "", forbid: false });
     setSelection(null);
   };
 
-  const saveComment = (draft: CommentDraft): string | null => {
+  /** The keyboard's way to a comment: c on a focused prompt or response quotes all of it. */
+  const commentOnWholeField = (field: Field) => {
+    if (!item) return;
+    const text = field === "prompt" ? item.prompt : item.response;
+    startDraft(item.id, { field, mode: "new", start: 0, end: text.length, body: "", suggestion: "", forbid: false });
+  };
+
+  const changeDraft = (value: CommentDraft) => {
+    if (!item) return;
+    setDrafts((current) => {
+      const existing = current[item.id];
+      return existing ? withDraft(current, item.id, { ...existing, ...pickDraft(value) }) : current;
+    });
+  };
+
+  const saveComment = (): string | null => {
     if (!item || !composer) return null;
     const at = now();
-    const forbid = composer.field === "response" && draft.forbid;
+    const text = composer.field === "prompt" ? item.prompt : item.response;
+    let savedId: string;
     if (composer.mode === "new") {
       const comment = makeComment({
         id: newId(),
         field: composer.field,
-        text: composer.field === "prompt" ? item.prompt : item.response,
+        text,
         start: composer.start,
         end: composer.end,
-        body: draft.body,
-        suggestion: draft.suggestion,
-        forbid,
+        body: composer.body,
+        suggestion: composer.suggestion,
+        forbid: composer.forbid && canForbid(composer.field, composer.start, composer.end, text),
         now: at,
       });
       if (!comment) {
-        return draft.body.trim() === ""
+        return composer.body.trim() === ""
           ? "Say what is wrong here before saving."
           : "The selected passage is empty. Select the text again.";
       }
       perform({ type: "addComment", itemId: item.id, comment, at });
+      savedId = comment.id;
     } else {
-      const body = draft.body.trim();
+      const body = composer.body.trim();
       if (body === "") return "Say what is wrong here before saving.";
+      const edited = review?.comments.find((c) => c.id === composer.commentId);
+      const forbid = composer.forbid && edited !== undefined && canForbid(edited.field, edited.start, edited.end, text);
       perform({
         type: "editComment",
         itemId: item.id,
         commentId: composer.commentId,
-        changes: { body, suggestion: draft.suggestion, forbid },
+        changes: { body, suggestion: composer.suggestion, forbid },
         at,
       });
+      savedId = composer.commentId;
     }
-    setComposer(null);
+    dropDraft();
     window.getSelection()?.removeAllRanges();
+    // The saved card replaces the composer, which held the focus.
+    focusAfterRender.current = () =>
+      itemScrollRef.current?.querySelector<HTMLElement>(`[data-comment-id="${CSS.escape(savedId)}"]`)?.focus();
     return null;
   };
 
+  const cancelComment = () => {
+    if (composer) fieldRegion(composer.field)?.focus();
+    dropDraft();
+  };
+
   const editComment = (comment: Comment) => {
-    if (item) setComposer({ itemId: item.id, field: comment.field, mode: "edit", commentId: comment.id });
+    if (!item) return;
+    startDraft(item.id, {
+      field: comment.field,
+      mode: "edit",
+      commentId: comment.id,
+      body: comment.body,
+      suggestion: comment.suggestion ?? "",
+      forbid: comment.forbid === true,
+    });
   };
 
   const deleteComment = (comment: Comment) => {
     if (!item) return;
-    if (composer?.mode === "edit" && composer.commentId === comment.id) setComposer(null);
+    fieldRegion(comment.field)?.focus();
+    if (composer?.mode === "edit" && composer.commentId === comment.id) dropDraft();
     perform({ type: "deleteComment", itemId: item.id, commentId: comment.id, at: now() });
   };
+
+  // --- The queue panel (one-column layout) -------------------------------------------------
+
+  const openQueue = () => {
+    setQueueOpen(true);
+    focusAfterRender.current = () =>
+      (navRef.current?.querySelector<HTMLElement>('[aria-current="true"]') ?? searchRef.current)?.focus();
+  };
+
+  const closeQueue = useCallback(() => {
+    setQueueOpen(false);
+    focusAfterRender.current = () => queueButtonRef.current?.focus();
+  }, []);
+
+  const afterQueueChoice = useCallback(() => {
+    if (narrow) closeQueue();
+  }, [narrow, closeQueue]);
 
   // --- Tags --------------------------------------------------------------------------------
 
@@ -211,6 +309,11 @@ export function ReviewScreen() {
   };
 
   // --- Keyboard ----------------------------------------------------------------------------
+
+  const focusSearch = () => {
+    searchRef.current?.focus();
+    searchRef.current?.select();
+  };
 
   const runCommand = (command: Command) => {
     switch (command.type) {
@@ -235,11 +338,14 @@ export function ReviewScreen() {
       case "note":
         noteRef.current?.focus();
         return;
-      case "comment":
-        if (composer) document.querySelector<HTMLTextAreaElement>("[data-composer] textarea")?.focus();
+      case "comment": {
+        const focused = (["prompt", "response"] as const).find((field) => document.activeElement === fieldRegion(field));
+        if (composer) focusComposer();
         else if (selection) openComposer();
-        else toast({ message: "Select text in the prompt or the response first." });
+        else if (focused) commentOnWholeField(focused);
+        else toast({ message: "Select text in the prompt or the response first, or Tab to one and press c." });
         return;
+      }
       case "next":
         move(1);
         return;
@@ -251,14 +357,18 @@ export function ReviewScreen() {
         perform({ type: command.type });
         return;
       case "search":
-        searchRef.current?.focus();
-        searchRef.current?.select();
+        if (narrow && !queueOpen) {
+          setQueueOpen(true);
+          focusAfterRender.current = focusSearch;
+        } else {
+          focusSearch();
+        }
         return;
       case "guide":
         toggleGuide();
         return;
       case "export":
-        navigate({ screen: "export", sessionId: session.meta.id });
+        navigate({ screen: "export", sessionId });
         return;
     }
   };
@@ -271,14 +381,16 @@ export function ReviewScreen() {
 
     if (event.key === "Escape") {
       if (inField) target.blur();
-      else if (composer) setComposer(null);
+      else if (overlay) closeQueue();
+      else if (composer) cancelComment();
       else if (selection) window.getSelection()?.removeAllRanges();
       return;
     }
     if (inField) return;
 
     const command = commandFor(event);
-    if (!command) return;
+    // The queue panel covers the item: only its own search key works while it is open.
+    if (!command || (overlay && command.type !== "search")) return;
     event.preventDefault();
     // Holding a key down walks the queue; it must not label item after item.
     if (event.repeat && command.type !== "next" && command.type !== "prev") return;
@@ -340,9 +452,49 @@ export function ReviewScreen() {
   // --- Layout ------------------------------------------------------------------------------
 
   const placeInView = item ? visible.indexOf(item.id) : -1;
+  const position =
+    placeInView >= 0 ? `${placeInView + 1} of ${visible.length}` : `not in this view · ${visible.length} shown`;
+
+  const stepButton = (direction: 1 | -1) => {
+    const previous = direction === -1;
+    return (
+      <button
+        type="button"
+        className="btn btn-secondary btn-sm"
+        disabled={(previous ? steps.prev : steps.next) === null}
+        aria-keyshortcuts={previous ? "k ArrowLeft" : "j ArrowRight"}
+        onClick={() => move(direction)}
+      >
+        {previous ? <ChevronLeft aria-hidden /> : null}
+        {previous ? "Previous" : "Next"}
+        <KeyHint>{previous ? "k" : "j"}</KeyHint>
+        {previous ? null : <ChevronRight aria-hidden />}
+      </button>
+    );
+  };
 
   return (
     <div className="review">
+      <h1 className="sr-only">Review of {session.meta.name}</h1>
+      {narrow ? (
+        <div className="queue-bar" inert={overlay}>
+          <button
+            ref={queueButtonRef}
+            type="button"
+            className="btn btn-secondary btn-sm"
+            aria-expanded={overlay}
+            aria-controls={QUEUE_ID}
+            onClick={openQueue}
+          >
+            <ListFilter aria-hidden />
+            Queue
+          </button>
+          <span className="tnum min-w-0 flex-1 truncate text-xs text-fg-2">{position}</span>
+          {stepButton(-1)}
+          {stepButton(1)}
+        </div>
+      ) : null}
+
       <QueuePane
         corpus={corpus}
         state={state}
@@ -352,12 +504,17 @@ export function ReviewScreen() {
         counts={counts}
         provider={provider}
         searchRef={searchRef}
+        navRef={navRef}
+        narrow={narrow}
+        open={overlay}
+        onChoose={afterQueueChoice}
+        onClose={closeQueue}
         dispatch={dispatch}
         openSettings={openSettings}
       />
 
-      <div className="work">
-        <main className="item-scroll">
+      <div ref={workRef} className="work" inert={overlay}>
+        <main ref={itemScrollRef} className="item-scroll">
           <div className="item-inner">
             {item && place ? (
               <ItemView
@@ -368,8 +525,9 @@ export function ReviewScreen() {
                 composer={composer}
                 promptRef={promptRef}
                 responseRef={responseRef}
+                onDraftComment={changeDraft}
                 onSaveComment={saveComment}
-                onCancelComment={() => setComposer(null)}
+                onCancelComment={cancelComment}
                 onEditComment={editComment}
                 onDeleteComment={deleteComment}
               />
@@ -406,32 +564,27 @@ export function ReviewScreen() {
         </aside>
 
         <div className="item-footer">
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            disabled={steps.prev === null}
-            aria-keyshortcuts="k ArrowLeft"
-            onClick={() => move(-1)}
-          >
-            <ChevronLeft aria-hidden />
-            Previous
-            <KeyHint>k</KeyHint>
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            disabled={steps.next === null}
-            aria-keyshortcuts="j ArrowRight"
-            onClick={() => move(1)}
-          >
-            Next
-            <KeyHint>j</KeyHint>
-            <ChevronRight aria-hidden />
-          </button>
-          <span className="tnum ml-2 truncate text-xs text-fg-3">
-            {placeInView >= 0 ? `${placeInView + 1} of ${visible.length}` : `not in this view · ${visible.length} shown`}
-          </span>
-          <div className="flex-1" />
+          {narrow ? null : (
+            <>
+              {stepButton(-1)}
+              {stepButton(1)}
+              <span className="tnum ml-2 truncate text-xs text-fg-3">{position}</span>
+            </>
+          )}
+          <div className="flex min-w-0 flex-1 justify-center">
+            {everyItemDecided(counts) ? (
+              <span className="flex min-w-0 items-center gap-1.5 text-xs text-fg-2">
+                <span className="truncate">every item has a verdict or is set aside</span>
+                <button
+                  type="button"
+                  className="link shrink-0"
+                  onClick={() => navigate({ screen: "export", sessionId })}
+                >
+                  Open the export
+                </button>
+              </span>
+            ) : null}
+          </div>
           <button
             type="button"
             className="btn btn-ghost btn-sm"
@@ -457,7 +610,7 @@ export function ReviewScreen() {
         </div>
       </div>
 
-      {selection ? (
+      {selection && !overlay ? (
         <button
           type="button"
           className="btn btn-primary btn-sm comment-pop"
@@ -465,6 +618,10 @@ export function ReviewScreen() {
           aria-keyshortcuts="c"
           // Keeps the selection: a mousedown on a button would otherwise clear it.
           onMouseDown={(event) => event.preventDefault()}
+          // A tap can clear the selection before its click arrives, so a touch opens on release.
+          onPointerUp={(event) => {
+            if (event.pointerType !== "mouse") openComposer();
+          }}
           onClick={openComposer}
         >
           Comment
@@ -473,6 +630,14 @@ export function ReviewScreen() {
       ) : null}
     </div>
   );
+}
+
+function isLive(draft: Draft, comments: Comment[]): boolean {
+  return draft.mode === "new" || comments.some((comment) => comment.id === draft.commentId);
+}
+
+function pickDraft({ body, suggestion, forbid }: CommentDraft): CommentDraft {
+  return { body, suggestion, forbid };
 }
 
 function sameSelection(a: SelectionState, b: SelectionState): boolean {

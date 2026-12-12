@@ -7,7 +7,7 @@ const KEYS: [keys: string[], action: string][] = [
   [["1", "9"], "toggle the nth tag (marks bad)"],
   [["t"], "new tag"],
   [["n"], "note"],
-  [["c"], "comment on the selected text"],
+  [["c"], "comment on the selected text, or on all of a focused prompt or response"],
   [["j", "→"], "next item"],
   [["k", "←"], "previous item"],
   [["z", "⌘Z"], "undo"],

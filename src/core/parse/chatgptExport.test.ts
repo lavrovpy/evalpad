@@ -192,6 +192,34 @@ describe("chatgptExportParser.parse on edge cases", () => {
     ]);
   });
 
+  it("does not attach the answer to a screenshot sent alone to the prompt before it", () => {
+    const screenshot = {
+      content_type: "multimodal_text",
+      parts: [{ content_type: "image_asset_pointer", asset_pointer: "file-service://file-1", width: 800, height: 600 }],
+    };
+    const mapping = chain([
+      { id: "u1", role: "user", content: text("What is 2+2?") },
+      { id: "a1", role: "assistant", content: text("4") },
+      { id: "u2", role: "user", content: screenshot },
+      { id: "a2", role: "assistant", content: text("The screenshot shows a stack trace.") },
+      { id: "u3", role: "user", content: text("And now?") },
+      { id: "a3", role: "assistant", content: text("Now it passes.") },
+    ]);
+    const result = chatgptExportParser.parse(JSON.stringify([{ mapping }]));
+    expect(result.items.map((i) => [i.prompt, i.response, i.turn])).toEqual([
+      ["What is 2+2?", "4", 0],
+      ["And now?", "Now it passes.", 1],
+    ]);
+    expect(result.warnings).toEqual([
+      expect.objectContaining({ code: "unsupported-content", count: 1 }),
+      {
+        code: "response-without-prompt",
+        count: 1,
+        message: "1 answer to a message that held only an image or a file was skipped.",
+      },
+    ]);
+  });
+
   it("cuts long tool text to the limit and marks it as cut", () => {
     const longOutput = "7".repeat(TOOL_TEXT_MAX + 10);
     const mapping = chain([

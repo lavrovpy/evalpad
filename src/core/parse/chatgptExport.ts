@@ -11,6 +11,7 @@ import type {
   ToolEvent,
 } from "../../contracts/items";
 import {
+  attachmentAnswerWarning,
   isRecord,
   type Json,
   promptWithoutResponseWarning,
@@ -85,7 +86,11 @@ interface OpenItem {
 interface Tally {
   attachments: number;
   skipped: number;
+  attachmentAnswers: number;
 }
+
+const hasStringPart = (content: Json): boolean =>
+  Array.isArray(content.parts) && content.parts.some((p) => typeof p === "string" && p.trim() !== "");
 
 /**
  * String parts and voice transcriptions joined with a newline; other non-string parts
@@ -123,6 +128,8 @@ function parseConversation(
 
   const prompts: OpenItem[] = [];
   let item: OpenItem | undefined;
+  /** The last user turn held only images or files, and no answer to it has been counted yet. */
+  let afterAttachment = false;
 
   for (const node of visiblePath(mapping, raw.current_node)) {
     const message = node.message;
@@ -143,14 +150,30 @@ function parseConversation(
 
     if (author.role === "user") {
       if (type !== "text" && type !== "multimodal_text") continue;
+      const attachmentsBefore = tally.attachments;
       const prompt = partsText(content, tally).trim();
-      if (prompt === "") continue;
+      if (prompt === "") {
+        // A screenshot sent alone after an answer is a new turn with no words to review. Sent
+        // before any answer, it belongs to the prompt still waiting for one.
+        if (tally.attachments > attachmentsBefore && (!item || item.responseParts.length > 0)) {
+          item = undefined;
+          afterAttachment = true;
+        }
+        continue;
+      }
       const timestamp = isoFromSeconds(message.create_time);
       item = { prompt, ...(timestamp !== undefined ? { timestamp } : {}), responseParts: [], tools: [] };
       prompts.push(item);
+      afterAttachment = false;
       continue;
     }
-    if (!item) continue;
+    if (!item) {
+      if (afterAttachment && author.role === "assistant" && recipient === "all" && hasStringPart(content)) {
+        tally.attachmentAnswers += 1;
+        afterAttachment = false;
+      }
+      continue;
+    }
 
     if (author.role === "assistant") {
       const slug = str(metadata.model_slug);
@@ -205,7 +228,7 @@ function parse(text: string): ParseResult {
     return result;
   }
 
-  const tally: Tally = { attachments: 0, skipped: 0 };
+  const tally: Tally = { attachments: 0, skipped: 0, attachmentAnswers: 0 };
   let unreadable = 0;
   const list: unknown[] = Array.isArray(data) ? data : [data];
   list.forEach((raw, index) => {
@@ -223,6 +246,7 @@ function parse(text: string): ParseResult {
   if (unreadable > 0) warnings.push(unreadableRecordWarning(unreadable));
   if (tally.skipped > 0) warnings.push(promptWithoutResponseWarning(tally.skipped));
   if (tally.attachments > 0) warnings.push(unsupportedContentWarning(tally.attachments));
+  if (tally.attachmentAnswers > 0) warnings.push(attachmentAnswerWarning(tally.attachmentAnswers));
   return result;
 }
 

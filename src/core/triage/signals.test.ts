@@ -72,6 +72,17 @@ describe("rankBySignals", () => {
     });
 
     it.each([
+      "thats wrong, the site says 30 days??",
+      "Thats not what the policy says",
+      "you didnt read my message",
+      "still doesnt work",
+    ])("counts %j, typed without apostrophes", (next) => {
+      const items = pair("Write the config.", next);
+      const entry = rankBySignals(corpus(items), NOW).entries[must(items[0]).id];
+      expect(entry).toEqual({ score: 45, reasons: [PUSHBACK] });
+    });
+
+    it.each([
       "Nothing else to add, thanks",
       "Now add a test",
       "Again thank you so much",
@@ -161,6 +172,7 @@ describe("rankBySignals", () => {
       "I'm sorry, but the tool failed.",
       "As an AI, I have no opinions.",
       "I don't have access to your files.",
+      "I dont have access to your files.",
       "I won't be able to finish this.",
     ])("counts %j", (response) => {
       const items = [item("Do the thing for me.", response)];

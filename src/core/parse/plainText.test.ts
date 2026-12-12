@@ -111,6 +111,56 @@ describe("plainTextParser.parse labels", () => {
     expect(onlyA.items[0]?.response).toBe("hello\nA: aside");
   });
 
+  it("keeps label words inside a response as text when the transcript uses other labels", () => {
+    const fewShot =
+      "You said:\nGive me one few-shot example for a sentiment classifier.\nChatGPT said:\nHere is one you can paste into your system prompt.\nPrompt: I loved the movie, the ending was perfect.\nResponse: positive";
+    const quiz = "User: Give me a quiz question about Paris.\nAssistant: Here is one:\nQuestion: What river runs through Paris?\nAnswer: The Seine.";
+    const letters = "User: Give me a quiz question.\nAssistant: Here:\nQ: What is 2+2?\nA: 4";
+    const car = "User: Which car should I buy?\nAssistant: I'd pick this one:\nMake: Toyota\nModel: Corolla";
+    const script = "User: Show me a chat template.\nAssistant: Like this:\nSystem: You are terse.\nThat is all.";
+
+    expect(plainTextParser.parse(fewShot).items.map((i) => [i.prompt, i.response])).toEqual([
+      [
+        "Give me one few-shot example for a sentiment classifier.",
+        "Here is one you can paste into your system prompt.\nPrompt: I loved the movie, the ending was perfect.\nResponse: positive",
+      ],
+    ]);
+    expect(plainTextParser.parse(quiz).items.map((i) => i.response)).toEqual([
+      "Here is one:\nQuestion: What river runs through Paris?\nAnswer: The Seine.",
+    ]);
+    expect(plainTextParser.parse(letters).items.map((i) => i.response)).toEqual(["Here:\nQ: What is 2+2?\nA: 4"]);
+    expect(plainTextParser.parse(car).items.map((i) => i.response)).toEqual([
+      "I'd pick this one:\nMake: Toyota\nModel: Corolla",
+    ]);
+    expect(plainTextParser.parse(script).items.map((i) => i.response)).toEqual([
+      "Like this:\nSystem: You are terse.\nThat is all.",
+    ]);
+  });
+
+  it("keeps label words inside the first prompt as text", () => {
+    const text =
+      "You said:\nImprove this example:\nPrompt: I loved it\nResponse: positive\nChatGPT said:\nAdd a negative example too.";
+    expect(plainTextParser.parse(text).items.map((i) => [i.prompt, i.response])).toEqual([
+      ["Improve this example:\nPrompt: I loved it\nResponse: positive", "Add a negative example too."],
+    ]);
+  });
+
+  it("reads common words as labels when the transcript uses them as its own labels", () => {
+    const parsed = (text: string) => plainTextParser.parse(text).items.map((i) => [i.prompt, i.response]);
+    expect(parsed("Question: What is DNS?\nAnswer: It maps names.\nQuestion: And TCP?\nAnswer: A transport.")).toEqual([
+      ["What is DNS?", "It maps names."],
+      ["And TCP?", "A transport."],
+    ]);
+    expect(parsed("Customer: Where is my order?\nAgent: It ships today.\nCustomer: Thanks.\nAgent: You are welcome.")).toEqual([
+      ["Where is my order?", "It ships today."],
+      ["Thanks.", "You are welcome."],
+    ]);
+    expect(parsed("User: Name a colour.\nModel: Blue.\nUser: Another.\nModel: Red.")).toEqual([
+      ["Name a colour.", "Blue."],
+      ["Another.", "Red."],
+    ]);
+  });
+
   it("ignores text before the first label and trims only the ends of a turn", () => {
     const result = plainTextParser.parse("Intro line\n\nUser:    spaced  out  \n\nAssistant:\n\n  indented\n\n");
     expect(result.items[0]).toMatchObject({ prompt: "spaced  out", response: "indented" });

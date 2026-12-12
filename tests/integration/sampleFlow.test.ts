@@ -91,6 +91,10 @@ describe("the built-in sample, end to end without a key", () => {
     const failures = new Set(answerKey.map((entry) => entry.n));
     expect(topNumbers.filter((n) => n !== undefined && failures.has(n)).length).toBeGreaterThanOrEqual(2);
 
+    // Item 1 is followed by "thats wrong, the site says 30 days??", typed without an apostrophe.
+    const firstItem = session.corpus.items[0];
+    expect(firstItem && ranking.entries[firstItem.id]?.reasons).toContain("the user pushed back in the next message");
+
     // The reason stays hidden until the reviewer has answered.
     const first = top[0] as string;
     expect(rankInfo(session.corpus, state, first)).toBeNull();

@@ -288,14 +288,82 @@ describe("markWithModel", () => {
       expect(refusals.map((r) => [r.index, r.reason])).toEqual([[1, "bad-lines"]]);
     });
 
-    it("moves on by a full window when a window holds no exchange", async () => {
+    it("reads a window that holds no exchange again with a larger one, which here reaches the end", async () => {
       const { client, requests } = scripted(reply(), reply());
 
-      const { calls } = await markWithModel(paste(600, {}), client);
+      const { result, calls } = await markWithModel(paste(600, {}), client);
 
       expect(calls).toBe(2);
-      expect(listing(requests[1])[0]?.[0]).toBe(401);
+      expect(listing(requests[1])[0]?.[0]).toBe(1);
       expect(listing(requests[1]).at(-1)?.[0]).toBe(600);
+      expect(result.warnings).toEqual([]);
+    });
+
+    it("finds an exchange whose prompt is longer than the first window", async () => {
+      const input = paste(460, {
+        1: "User: here is our whole config, why does the worker not start?",
+        451: "Assistant:",
+        452: "The queue name in line 12 has a typo.",
+      });
+      const { client, requests } = scripted(
+        // The window shows only the start of the prompt, so the model leaves it out.
+        reply(),
+        reply([at(1, 450, "here is"), at(452, 460)]),
+      );
+
+      const { result, calls } = await markWithModel(input, client);
+
+      expect(calls).toBe(2);
+      expect(listing(requests[1]).map(([n]) => n)).toEqual(Array.from({ length: 460 }, (_, i) => i + 1));
+      expect(pairs(result)).toEqual([
+        [linesOf(input, 1, 450).slice("User: ".length), linesOf(input, 452, 460)],
+      ]);
+      expect(result.warnings).toEqual([]);
+    });
+
+    it("does not count twice a refused mark in a window that is read again from the same line", async () => {
+      const input = paste(460, {
+        1: "User: here is our whole config, why does the worker not start?",
+        451: "Assistant:",
+        452: "The queue name in line 12 has a typo.",
+      });
+      const { client } = scripted(
+        reply([at(1, 1, "Here is"), at(2, 400)]),
+        reply([at(1, 1, "Here is"), at(2, 400)], [at(1, 450, "here is"), at(452, 460)]),
+      );
+
+      const { result, refusals } = await markWithModel(input, client);
+
+      expect(refusals.map((r) => [r.index, r.reason])).toEqual([[1, "anchor-not-found"]]);
+      expect(result.items).toHaveLength(1);
+    });
+
+    it("names the lines where no exchange was found when a prompt is longer than 3200 lines", async () => {
+      const input = paste(3500, {
+        1: "User: here is the whole log",
+        3401: "Assistant:",
+        3402: "It failed at step 3.",
+      });
+      const { client, requests } = scripted(reply(), reply(), reply(), reply(), reply());
+
+      const { result, calls } = await markWithModel(input, client);
+
+      expect(calls).toBe(5);
+      expect(requests.map((r) => [listing(r)[0]?.[0], listing(r).at(-1)?.[0]])).toEqual([
+        [1, 400],
+        [1, 800],
+        [1, 1600],
+        [1, 3200],
+        [3201, 3500],
+      ]);
+      expect(result.items).toEqual([]);
+      expect(result.warnings).toEqual([
+        {
+          code: "truncated",
+          message:
+            "The model found no exchange in lines 1 to 3500 of 3500. It reads at most 3200 lines at once, so a prompt longer than that, and its answer, may be missing.",
+        },
+      ]);
     });
 
     it("doubles the window for one exchange longer than it, until the exchange fits", async () => {
@@ -348,11 +416,13 @@ describe("markWithModel", () => {
     it("stops after 40 calls and says how many lines were read", async () => {
       const { client } = scripted(...Array.from({ length: 40 }, () => reply()));
 
-      const { result, calls } = await markWithModel(paste(16500, {}), client);
+      // Each 3200 lines with no exchange take four calls: 400, 800, 1600 and 3200 lines.
+      const { result, calls } = await markWithModel(paste(40000, {}), client);
 
       expect(calls).toBe(40);
       expect(result.warnings).toEqual([
-        { code: "truncated", message: expect.stringMatching(/lines 1 to 16000 of 16500/) },
+        { code: "truncated", message: expect.stringMatching(/no exchange in lines 1 to 32000 of 40000\./) },
+        { code: "truncated", message: expect.stringMatching(/lines 1 to 32000 of 40000/) },
       ]);
     });
 

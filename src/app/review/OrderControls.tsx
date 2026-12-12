@@ -1,8 +1,8 @@
 // The queue order and triage. Keyless signals rank in the browser; a saved key can rank with
 // a model instead. Either way the ranking only orders the queue.
 
-import { ListOrdered } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ListOrdered, LoaderCircle } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { LlmError, type ProviderConfig, type TriageProgress } from "../../contracts/llm";
 import type { QueueView, ReviewAction, ReviewState } from "../../contracts/review";
@@ -12,6 +12,8 @@ import { rankWithModel } from "../../core/triage/modelTriage";
 import { rankBySignals } from "../../core/triage/signals";
 import { now } from "../ids";
 import { providerName } from "./format";
+import { mergeRanking, modelCoverage, retryCorpus } from "./rankCoverage";
+import { useReleaseAfterPointerChange } from "./pointerChange";
 
 /** rankWithModel's default limit, stated next to the button. */
 const MODEL_LIMIT = 300;
@@ -28,8 +30,16 @@ export function OrderControls({ corpus, state, provider, dispatch, openSettings 
   const [progress, setProgress] = useState<TriageProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const running = useRef<AbortController | null>(null);
+  const rankRef = useRef<HTMLButtonElement>(null);
+  const retryRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => () => running.current?.abort(), []);
+
+  const { ranking } = state;
+  const coverage = useMemo(
+    () => (ranking?.source === "model" ? modelCoverage(corpus, ranking, MODEL_LIMIT) : null),
+    [corpus, ranking],
+  );
 
   const setOrder = (order: QueueView["order"]) => {
     if (order === "likely-problems" && !state.ranking) {
@@ -38,18 +48,23 @@ export function OrderControls({ corpus, state, provider, dispatch, openSettings 
     dispatch({ type: "setView", view: { order } });
   };
 
-  const rankWithProvider = async (config: ProviderConfig) => {
+  /** Ranks the first MODEL_LIMIT items, or, with `retry`, only the ones a model pass missed. */
+  const rankWithProvider = async (config: ProviderConfig, retry: boolean) => {
+    if (running.current) return;
     const controller = new AbortController();
     running.current = controller;
+    const missing = retry && ranking && coverage ? coverage.missing : null;
+    const input = missing ? retryCorpus(corpus, missing) : { corpus, limit: MODEL_LIMIT };
     setError(null);
-    setProgress({ done: 0, total: Math.min(corpus.items.length, MODEL_LIMIT) });
+    setProgress({ done: 0, total: Math.min(input.corpus.items.length, input.limit) });
     try {
-      const ranking = await rankWithModel(corpus, createClient(config), {
+      const fresh = await rankWithModel(input.corpus, createClient(config), {
         now: now(),
+        limit: input.limit,
         signal: controller.signal,
         onProgress: setProgress,
       });
-      dispatch({ type: "setRanking", ranking });
+      dispatch({ type: "setRanking", ranking: missing && ranking ? mergeRanking(ranking, fresh) : fresh });
       dispatch({ type: "setView", view: { order: "likely-problems" } });
     } catch (caught) {
       if (caught instanceof LlmError) {
@@ -60,10 +75,14 @@ export function OrderControls({ corpus, state, provider, dispatch, openSettings 
     } finally {
       if (running.current === controller) running.current = null;
       setProgress(null);
+      // A retry that ranked everything removes its own button.
+      if (document.activeElement === retryRef.current) rankRef.current?.focus();
     }
   };
 
-  const ranked = Math.min(corpus.items.length, MODEL_LIMIT);
+  const orderSelect = useReleaseAfterPointerChange((value) => setOrder(value as QueueView["order"]));
+  const busy = progress !== null;
+  const partial = coverage !== null && coverage.missing.length > 0;
 
   return (
     <div className="grid gap-2">
@@ -73,45 +92,76 @@ export function OrderControls({ corpus, state, provider, dispatch, openSettings 
           aria-label="Order"
           className="select min-w-0 flex-1"
           value={state.view.order}
-          onChange={(event) => setOrder(event.target.value as QueueView["order"])}
+          {...orderSelect}
         >
           <option value="imported">as imported</option>
           <option value="likely-problems">likely problems first</option>
         </select>
       </label>
 
-      {state.view.order === "likely-problems" && state.ranking ? (
+      {state.view.order === "likely-problems" && ranking ? (
         <div className="text-xs leading-normal text-fg-3">
-          {state.ranking.source === "signals"
-            ? "Ordered by signals computed in this browser: the user pushed back, asked again, the answer declines, the length is unusual."
-            : `Ordered by ${state.ranking.model ?? "a model"} from the first ${ranked} items${
-                corpus.items.length > MODEL_LIMIT ? "; the rest follow in imported order" : ""
-              }.`}
+          {ranking.source === "signals" ? (
+            "Ordered by signals computed in this browser: the user pushed back, asked again, the answer declines, the length is unusual."
+          ) : partial && coverage ? (
+            <span className="text-fg-2">
+              {ranking.model ?? "The model"} ranked {coverage.ranked} of {coverage.of} items; the rest follow in
+              imported order.
+              {provider ? (
+                <>
+                  {" "}
+                  <button
+                    ref={retryRef}
+                    type="button"
+                    className="link aria-disabled:opacity-50"
+                    aria-disabled={busy}
+                    onClick={() => void rankWithProvider(provider, true)}
+                  >
+                    Rank the other {coverage.missing.length}
+                  </button>
+                </>
+              ) : null}
+            </span>
+          ) : (
+            `Ordered by ${ranking.model ?? "a model"} from the first ${coverage?.of ?? MODEL_LIMIT} items${
+              corpus.items.length > MODEL_LIMIT ? "; the rest follow in imported order" : ""
+            }.`
+          )}
         </div>
       ) : null}
 
       {provider ? (
         <div className="grid gap-1">
-          {progress ? (
-            <div className="flex items-center gap-2 text-xs text-fg-2">
-              <span className="tnum">
-                ranking · {progress.done} of {progress.total}
-              </span>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => running.current?.abort()}>
-                Cancel ranking
-              </button>
-            </div>
-          ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            {/* aria-disabled, not disabled: a disabled button drops the focus the click put there. */}
             <button
+              ref={rankRef}
               type="button"
-              className="btn btn-secondary btn-sm max-w-full justify-self-start"
-              onClick={() => void rankWithProvider(provider)}
+              className="btn btn-secondary btn-sm max-w-full justify-self-start aria-disabled:opacity-50"
+              aria-disabled={busy}
+              aria-busy={busy}
+              onClick={() => void rankWithProvider(provider, false)}
             >
-              <ListOrdered aria-hidden />
+              {busy ? <LoaderCircle className="animate-spin" aria-hidden /> : <ListOrdered aria-hidden />}
               <span className="truncate">Rank with {provider.model}</span>
             </button>
-          )}
+            {progress ? (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  rankRef.current?.focus();
+                  running.current?.abort();
+                }}
+              >
+                Cancel ranking
+              </button>
+            ) : null}
+          </div>
           <div className="text-xs leading-normal text-fg-3">
+            <span role="status" className="tnum">
+              {progress ? `ranking · ${progress.done} of ${progress.total}. ` : ""}
+            </span>
             Sends the first {MODEL_LIMIT} items, shortened, to {providerName(provider)}.
           </div>
           {error ? (

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { Evidence } from "../../contracts/export";
+import type { Evidence, ModelInstructions } from "../../contracts/export";
 import { LlmError, type DraftInstructions, type JsonRequest, type LlmClient } from "../../contracts/llm";
 import {
   badItem,
@@ -12,7 +12,7 @@ import {
   shopEvidence,
 } from "../../../tests/fixtures/export/shop";
 import { evidenceHash } from "./evidence";
-import { checkDraft, writeInstructions } from "./modelInstructions";
+import { checkDraft, recheckInstructions, writeInstructions } from "./modelInstructions";
 import { templateEvalCases } from "./template";
 
 // The shop evidence has bad items #2, #5 and #9, and one good item, #1.
@@ -114,33 +114,80 @@ describe("checkDraft", () => {
     );
   });
 
+  it("uses the reviewer's target as where, whatever the model wrote", () => {
+    const one = draft({ instructions: [{ title: "T", change: "C", where: "src/prompts/fern.ts", items: [2] }] });
+
+    expect(checkDraft(one, shopEvidence({ target: "prompts/support.md" })).instructions[0]?.where).toBe(
+      "prompts/support.md",
+    );
+    expect(checkDraft(one, shopEvidence()).instructions[0]?.where).toBe("src/prompts/fern.ts");
+  });
+
   it("drops eval cases for items that are not bad, and a second case for the same item", () => {
     const { evalCases, check } = checkDraft(
       draft({ evalCases: [evalCase(9), evalCase(404), evalCase(1), evalCase(2), evalCase(9)] }),
       shopEvidence(),
     );
 
-    expect(evalCases.map((c) => c.fromItem)).toEqual([2, 9]);
+    expect(evalCases.map((c) => [c.fromItem, c.origin])).toEqual([
+      [2, "model"],
+      [5, "reviewer"],
+      [9, "model"],
+    ]);
     expect(check.droppedCases).toBe(3);
   });
 
   it("takes the input, system prompt, tags and id from the evidence, never from the model", () => {
     const { evalCases } = checkDraft(draft({ evalCases: [evalCase(2)] }), shopEvidence());
 
+    expect(evalCases.find((c) => c.fromItem === 2)).toEqual({
+      id: "case-002",
+      fromItem: 2,
+      tags: ["Wrong policy"],
+      input: RETURNS.prompt,
+      system: RETURNS.system,
+      intent: "Give the real return window.",
+      must: ["States a 30-day window."],
+      mustNot: ["Promises a longer window."],
+      forbiddenStrings: ["within 90 days"],
+      origin: "model",
+    });
+  });
+
+  it("keeps the reviewer's own case for every bad item the model wrote no case for", () => {
+    const { evalCases, check } = checkDraft(draft({ evalCases: [evalCase(5)] }), shopEvidence());
+    const reviewer = templateEvalCases(shopEvidence());
+
     expect(evalCases).toEqual([
-      {
-        id: "case-002",
-        fromItem: 2,
-        tags: ["Wrong policy"],
-        input: RETURNS.prompt,
-        system: RETURNS.system,
-        intent: "Give the real return window.",
-        must: ["States a 30-day window."],
-        mustNot: ["Promises a longer window."],
-        forbiddenStrings: [],
-        origin: "model",
-      },
+      reviewer.find((c) => c.fromItem === 2),
+      expect.objectContaining({ fromItem: 5, origin: "model" }),
     ]);
+    expect(evalCases[0]).toMatchObject({ origin: "reviewer", forbiddenStrings: ["within 90 days"] });
+    expect(check.droppedCases).toBe(0);
+  });
+
+  it("keeps every passage the reviewer forbade in the model's case, whatever the model listed", () => {
+    const evidence = shopEvidence({
+      bad: [
+        {
+          ...RETURNS,
+          comments: [
+            ...RETURNS.comments,
+            onResponse("Just bring the receipt", "Too casual.", { forbid: true }),
+            onResponse("within 60 days", "Gone from the text.", { forbid: true, orphaned: true }),
+          ],
+        },
+        HOURS,
+        EBIKES,
+      ],
+    });
+
+    const { evalCases } = checkDraft(
+      draft({ evalCases: [evalCase(2, { forbiddenStrings: ["to the shop", "within 90 days"] })] }),
+      evidence,
+    );
+
+    expect(evalCases[0]?.forbiddenStrings).toEqual(["within 90 days", "Just bring the receipt", "to the shop"]);
   });
 
   it("keeps a forbidden string only when it is exact text of the item's response", () => {
@@ -156,7 +203,7 @@ describe("checkDraft", () => {
       shopEvidence(),
     );
 
-    expect(evalCases.map((c) => c.forbiddenStrings)).toEqual([
+    expect(evalCases.filter((c) => c.origin === "model").map((c) => c.forbiddenStrings)).toEqual([
       ["within 90 days"],
       ["every day from 8 to 20"],
     ]);
@@ -169,10 +216,65 @@ describe("checkDraft", () => {
       shopEvidence(),
     );
 
-    expect(evalCases[0]).toMatchObject({
+    expect(evalCases.find((c) => c.fromItem === 5)).toMatchObject({
       intent: templateEvalCases(shopEvidence())[1]?.intent,
       must: ["Says it is closed on Sundays."],
       mustNot: [],
+    });
+  });
+});
+
+describe("recheckInstructions", () => {
+  /** What a model wrote against the shop evidence, as the review state keeps it. */
+  function writtenFor(evidence: Evidence, value: DraftInstructions): ModelInstructions {
+    const { instructions, evalCases, check } = checkDraft(value, evidence);
+    return { model: "claude-opus-5-5", writtenAt: NOW, instructions, evalCases, check, evidenceHash: evidenceHash(evidence) };
+  }
+
+  const written = writtenFor(
+    shopEvidence(),
+    draft({
+      instructions: [
+        { title: "State the return window", change: "Add the 30-day window.", where: "x", items: [2, 5] },
+        { title: "Sunday hours", change: "Say the shop is closed on Sundays.", where: "x", items: [5] },
+      ],
+      evalCases: [evalCase(2), evalCase(5, { forbiddenStrings: ["every day from 8 to 20"] })],
+    }),
+  );
+
+  it("drops citations, instructions and cases of items that are no longer bad, and counts them", () => {
+    // The reviewer then marked #5 good.
+    const now = shopEvidence({
+      patterns: [{ tag: "Wrong policy", fix: "State the 30-day return window.", count: 1, items: [2] }],
+      bad: [RETURNS, EBIKES],
+    });
+
+    const { instructions, evalCases, check } = recheckInstructions(written, now);
+
+    expect(instructions.map((i) => [i.title, i.items])).toEqual([["State the return window", [2]]]);
+    expect(evalCases.map((c) => [c.fromItem, c.origin])).toEqual([[2, "model"]]);
+    expect(evalCases.flatMap((c) => c.forbiddenStrings)).not.toContain("every day from 8 to 20");
+    expect(check).toEqual({ droppedCitations: 2, droppedInstructions: 1, droppedForbidden: 0, droppedCases: 1 });
+  });
+
+  it("keeps nothing a model wrote once no item is bad", () => {
+    const none = shopEvidence({ patterns: [], untagged: [], bad: [] });
+
+    const { instructions, evalCases } = recheckInstructions(written, none);
+
+    expect(instructions).toEqual([]);
+    expect(evalCases).toEqual([]);
+  });
+
+  it("rebuilds the reviewer's own cases from the reviewer's current words", () => {
+    const ebikes = { ...EBIKES, comments: [onResponse("motor firmware", "We do not touch firmware.", { forbid: true })] };
+    const now = shopEvidence({ bad: [RETURNS, HOURS, ebikes] });
+
+    const { evalCases } = recheckInstructions(written, now);
+
+    expect(evalCases.find((c) => c.fromItem === 9)).toMatchObject({
+      origin: "reviewer",
+      forbiddenStrings: ["motor firmware"],
     });
   });
 });
@@ -220,6 +322,7 @@ describe("writeInstructions", () => {
       ],
       evalCases: [
         expect.objectContaining({ id: "case-002", forbiddenStrings: ["within 90 days"], origin: "model" }),
+        expect.objectContaining({ id: "case-005", origin: "reviewer" }),
       ],
       check: { droppedCitations: 2, droppedInstructions: 0, droppedForbidden: 1, droppedCases: 0 },
     });
@@ -303,9 +406,23 @@ describe("writeInstructions", () => {
       expect.objectContaining({ n: 5, prompt: HOURS.prompt, note: null }),
       expect.objectContaining({ n: 9, prompt: EBIKES.prompt, tags: [], comments: [] }),
     ]);
-    expect(payload.good_items).toEqual([
-      expect.objectContaining({ n: 1, note: "Good: it names the valve type." }),
+    expect(payload.good_items).toEqual([{ n: 1, note: "Good: it names the valve type.", comments: [] }]);
+  });
+
+  it("sends only the reviewer's own words about good items, never their text", async () => {
+    // The button says it sends the bad items with the reviewer's labels and comments.
+    const good = goodItem(1, "My card is 4111 1111 1111 1111, can I pay by phone?", "Yes, call 0800 123 456.", {
+      comments: [onResponse("call 0800 123 456", "Right number.", { suggestion: "Call us on 0800 123 456." })],
+    });
+    const { client, requests } = scriptedClient(goodReply);
+
+    await writeInstructions(shopEvidence({ goodWithNotes: [good] }), client, { now: NOW });
+
+    expect(payloadOf(requests[0]).good_items).toEqual([
+      { n: 1, note: null, comments: [{ on: "response", body: "Right number.", suggestion: "Call us on 0800 123 456." }] },
     ]);
+    expect(requests[0]?.user).not.toContain("4111");
+    expect(requests[0]?.user).not.toContain("call 0800 123 456");
   });
 
   it("sends at most five good items, for contrast", async () => {

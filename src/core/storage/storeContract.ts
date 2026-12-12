@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { ParseResult } from "../../contracts/items";
-import type { Session, SessionStore } from "../../contracts/session";
+import { SessionChangedError, type Session, type SessionStore } from "../../contracts/session";
 import { createSession } from "../session/create";
 
 const result: ParseResult = {
@@ -60,6 +60,22 @@ export function describeSessionStore(name: string, makeStore: () => SessionStore
       const session = makeSession("ghost", "2026-12-01T10:00:00.000Z");
       await expect(store.saveState(session.meta, session.state)).rejects.toBeInstanceOf(Error);
       expect(await store.load("ghost")).toBeNull();
+    });
+
+    it("saveState with an expected updatedAt writes only over that version, and rejects otherwise", async () => {
+      const store = makeStore();
+      const session = makeSession("a", "2026-12-01T10:00:00.000Z");
+      await store.create(session);
+
+      // Another tab saved first, from the version both tabs loaded.
+      const theirs = { ...session.meta, updatedAt: "2026-12-01T10:05:00.000Z" };
+      await store.saveState(theirs, session.state, "2026-12-01T10:00:00.000Z");
+      const mine = { ...session.meta, name: "Renamed in a stale tab", updatedAt: "2026-12-01T10:06:00.000Z" };
+      await expect(store.saveState(mine, session.state, "2026-12-01T10:00:00.000Z")).rejects.toBeInstanceOf(
+        SessionChangedError,
+      );
+
+      expect((await store.load("a"))?.meta).toEqual(theirs);
     });
 
     it("lists metas with the most recently updated first", async () => {

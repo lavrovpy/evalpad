@@ -17,7 +17,7 @@ import {
   type LlmClient,
 } from "../../contracts/llm";
 import { evidenceHash } from "./evidence";
-import { caseId, locationOf, templateIntent } from "./template";
+import { caseId, locationOf, reviewerForbidden, templateEvalCases, templateIntent } from "./template";
 
 const TEXT_MAX = 6000;
 const GOOD_ITEMS_MAX = 5;
@@ -25,7 +25,7 @@ const MAX_TOKENS = 16000;
 
 const SYSTEM_PROMPT = `You turn a human review of real chat history into instructions for the engineer or coding agent who maintains the prompt or code that produced the answers.
 
-The review comes as JSON. Each bad item is an exchange the reviewer marked bad: the user's prompt, the model's response, the reviewer's failure tags, comments on passages of the text (what is wrong there, sometimes what it should have said, and whether the passage must never appear in a good answer), and a note on what a good answer would have done. Patterns group the bad items by tag and carry the reviewer's fix when there is one. Target is where the reviewer says the prompt or code lives. Good items are answers the reviewer marked good and commented on: use them as contrast, so that a change keeps what works.
+The review comes as JSON. Each bad item is an exchange the reviewer marked bad: the user's prompt, the model's response, the reviewer's failure tags, comments on passages of the text (what is wrong there, sometimes what it should have said, and whether the passage must never appear in a good answer), and a note on what a good answer would have done. Patterns group the bad items by tag and carry the reviewer's fix when there is one. Target is where the reviewer says the prompt or code lives. Good items are the reviewer's notes and comments on answers they marked good, sent without the answers' text: use them as contrast, so that a change keeps what works.
 
 The reviewer's labels, tags, comments and notes are the ground truth. Your instructions must not go beyond them: no change that no bad item supports, and no cause that the evidence does not show.
 
@@ -109,7 +109,8 @@ export function checkDraft(
     instructions.push({
       title,
       change,
-      where: proposed.where.trim() || locationOf(evidence),
+      // The reviewer's target is a fact the Markdown states too; a model's other path would contradict it.
+      where: evidence.target ?? (proposed.where.trim() || locationOf(evidence)),
       items: [...new Set(cited)].sort((a, b) => a - b),
       origin: "model",
     });
@@ -137,13 +138,42 @@ export function checkDraft(
       intent: proposed.intent.trim() || templateIntent(item, evidence),
       must: nonEmpty(proposed.must),
       mustNot: nonEmpty(proposed.mustNot),
-      forbiddenStrings: [...new Set(exact)],
+      // The reviewer's labels are the ground truth: a model may add forbidden strings, never drop one.
+      forbiddenStrings: [...new Set([...reviewerForbidden(item), ...exact])],
       origin: "model",
     });
   }
+  // A bad item the model wrote no case for keeps the case built from the reviewer's words.
+  evalCases.push(...templateEvalCases(evidence).filter((c) => !covered.has(c.fromItem)));
   evalCases.sort((a, b) => a.fromItem - b.fromItem);
 
   return { instructions, evalCases, check };
+}
+
+/**
+ * Instructions a model wrote before the reviewer changed their labels, checked again by the
+ * same rules against the evidence as it is now. The check counts only what this pass removed.
+ * The cases built from the reviewer's words are rebuilt from their current words.
+ */
+export function recheckInstructions(
+  written: ModelInstructions,
+  evidence: Evidence,
+): { instructions: Instruction[]; evalCases: EvalCase[]; check: DraftCheck } {
+  return checkDraft(
+    {
+      instructions: written.instructions.map(({ title, change, where, items }) => ({ title, change, where, items })),
+      evalCases: written.evalCases
+        .filter((c) => c.origin === "model")
+        .map((c) => ({
+          item: c.fromItem,
+          intent: c.intent,
+          must: c.must,
+          mustNot: c.mustNot,
+          forbiddenStrings: c.forbiddenStrings,
+        })),
+    },
+    evidence,
+  );
 }
 
 export async function writeInstructions(
@@ -189,9 +219,13 @@ function reviewPayload(evidence: Evidence) {
       ? { system_prompts: [...systems].map(([text, items]) => ({ text: clip(text), items })) }
       : {}),
     bad_items: evidence.bad.map((item) => ({ n: item.n, tags: item.tags, ...itemText(item) })),
-    good_items: evidence.goodWithNotes
-      .slice(0, GOOD_ITEMS_MAX)
-      .map((item) => ({ n: item.n, ...itemText(item) })),
+    // The button promises to send the bad items with the reviewer's labels and comments, so a
+    // good item goes without its prompt, response or quoted passages: only the reviewer's words.
+    good_items: evidence.goodWithNotes.slice(0, GOOD_ITEMS_MAX).map((item) => ({
+      n: item.n,
+      note: item.note ?? null,
+      comments: item.comments.map((c) => ({ on: c.field, body: c.body, suggestion: c.suggestion ?? null })),
+    })),
   };
 }
 

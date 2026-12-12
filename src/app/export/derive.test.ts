@@ -4,9 +4,11 @@ import type { ModelInstructions } from "../../contracts/export";
 import type { Item } from "../../contracts/items";
 import type { Comment, Review, TagDef } from "../../contracts/review";
 import type { Session } from "../../contracts/session";
-import { buildEvidence } from "../../core/export/evidence";
+import { buildEvidence, evidenceHash } from "../../core/export/evidence";
+import { checkDraft } from "../../core/export/modelInstructions";
+import { templateInstructions } from "../../core/export/template";
 import { initialReviewState } from "../../core/review/initialState";
-import { exportStats, failureRows, pickSource } from "./derive";
+import { exportContent, exportStats, failureRows, pickSource } from "./derive";
 
 // Invented: a support assistant for Larkspur Cycles, a bike shop that does not exist.
 const AT = "2026-12-01T10:00:00.000Z";
@@ -156,5 +158,57 @@ describe("which instructions the export uses", () => {
     expect(
       pickSource({ model: undefined, currentHash: "h1", choice: { source: "model", atHash: "h1" } }),
     ).toEqual({ source: "reviewer", stale: false });
+  });
+});
+
+describe("what the exports carry", () => {
+  const session = shopSession();
+  const before = buildEvidence(session);
+  const drafted = checkDraft(
+    {
+      instructions: [{ title: "Calm down", change: "Answer without exclamation marks.", where: "x", items: [1, 2] }],
+      evalCases: [],
+    },
+    before,
+  );
+  const written: ModelInstructions = {
+    model: "test-model",
+    writtenAt: AT,
+    ...drafted,
+    evidenceHash: evidenceHash(before),
+  };
+  // The reviewer then marked #2 good.
+  const after = buildEvidence({
+    ...session,
+    state: {
+      ...session.state,
+      reviews: { ...session.state.reviews, "item-2": { verdict: "good", tags: [], comments: [], reviewedAt: AT } },
+    },
+  });
+
+  it("checks a model's instructions again when the labels changed after it wrote them", () => {
+    const content = exportContent({ evidence: after, model: written, source: "model", stale: true });
+
+    expect(content.instructions.map((i) => i.items)).toEqual([[1]]);
+    expect(content.evalCases.map((c) => c.fromItem)).toEqual([1, 5, 6]);
+    expect(content.written).toEqual({
+      model: "test-model",
+      check: drafted.check,
+      recheck: { droppedCitations: 1, droppedInstructions: 0, droppedForbidden: 0, droppedCases: 0 },
+    });
+  });
+
+  it("uses a model's instructions as written while the labels match", () => {
+    const content = exportContent({ evidence: before, model: written, source: "model", stale: false });
+
+    expect(content.instructions).toEqual(drafted.instructions);
+    expect(content.written).toEqual({ model: "test-model", check: drafted.check });
+  });
+
+  it("uses the reviewer's words when that source is picked", () => {
+    const content = exportContent({ evidence: after, model: written, source: "reviewer", stale: true });
+
+    expect(content.instructions).toEqual(templateInstructions(after));
+    expect(content.written).toBeUndefined();
   });
 });

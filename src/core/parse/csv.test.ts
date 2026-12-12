@@ -145,6 +145,27 @@ describe("csvParser.parse", () => {
     expect(result.items[0]).toMatchObject({ prompt: "real prompt", response: "reply" });
   });
 
+  it("takes the instruction as the prompt in an instruction/input/output file, followed by a non-empty input", () => {
+    const text = [
+      "instruction,input,output",
+      'Summarize the text,"The cat sat on the mat. It was warm.",A cat rested on a warm mat.',
+      'Name three colors,,"Red, green, blue."',
+    ].join("\n");
+    const result = csvParser.parse(text);
+    expect(result.items.map((i) => [i.prompt, i.response])).toEqual([
+      ["Summarize the text\n\nThe cat sat on the mat. It was warm.", "A cat rested on a warm mat."],
+      ["Name three colors", "Red, green, blue."],
+    ]);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("reads a message column as the prompt when a user column names the speaker", () => {
+    const text = "timestamp,user,message,response\n2026-11-02,alice,How do I reset my password?,Open Settings and choose Reset.\n";
+    expect(csvParser.parse(text).items.map((i) => [i.prompt, i.response])).toEqual([
+      ["How do I reset my password?", "Open Settings and choose Reset."],
+    ]);
+  });
+
   it("trims a whole prompt and response but nothing inside them", () => {
     const result = csvParser.parse('prompt,response\n"  a  b \n","\n c\n\n d  "\n');
     expect(result.items[0]).toMatchObject({ prompt: "a  b", response: "c\n\n d" });

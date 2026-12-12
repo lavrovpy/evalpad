@@ -38,7 +38,21 @@ export interface SessionStore {
   load(id: string): Promise<Session | null>;
   /** Writes all three parts. Used once, at import. */
   create(session: Session): Promise<void>;
-  /** Writes the review state and the meta row. The corpus is not touched. */
-  saveState(meta: SessionMeta, state: ReviewState): Promise<void>;
+  /**
+   * Writes the review state and the meta row. The corpus is not touched. With
+   * `expectedUpdatedAt`, it writes only while the stored meta still has that updatedAt, and
+   * otherwise rejects with a SessionChangedError: another tab saved the session since.
+   */
+  saveState(meta: SessionMeta, state: ReviewState, expectedUpdatedAt?: string): Promise<void>;
   remove(id: string): Promise<void>;
+}
+
+export class SessionChangedError extends Error {
+  readonly sessionId: string;
+
+  constructor(sessionId: string) {
+    super(`Session "${sessionId}" was saved by another writer since this one read it.`);
+    this.name = "SessionChangedError";
+    this.sessionId = sessionId;
+  }
 }

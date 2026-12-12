@@ -2,8 +2,11 @@
 // behind each failure pattern (the editable fixes need them), the stat tiles, and which
 // instructions the preview uses.
 
-import type { Evidence, ModelInstructions } from "../../contracts/export";
+import type { EvalCase, Evidence, Instruction, ModelInstructions } from "../../contracts/export";
+import type { DraftCheck } from "../../contracts/llm";
 import type { Session } from "../../contracts/session";
+import { recheckInstructions } from "../../core/export/modelInstructions";
+import { templateEvalCases, templateInstructions } from "../../core/export/template";
 
 export interface FailureRow {
   tagId: string;
@@ -86,6 +89,39 @@ export function pickSource(input: {
   const stale = model.evidenceHash !== currentHash;
   if (choice && choice.atHash === currentHash) return { source: choice.source, stale };
   return { source: stale ? "reviewer" : "model", stale };
+}
+
+export interface ExportContent {
+  instructions: Instruction[];
+  evalCases: EvalCase[];
+  /** Who wrote the instructions and what the check removed; `recheck` when the labels changed since. */
+  written?: { model: string; check: DraftCheck; recheck?: DraftCheck };
+}
+
+/** The instructions and eval cases both exports carry, from the source the preview uses. */
+export function exportContent(input: {
+  evidence: Evidence;
+  model: ModelInstructions | undefined;
+  source: InstructionSource;
+  stale: boolean;
+}): ExportContent {
+  const { evidence, model, source, stale } = input;
+  if (source !== "model" || !model) {
+    return { instructions: templateInstructions(evidence), evalCases: templateEvalCases(evidence) };
+  }
+  if (!stale) {
+    return {
+      instructions: model.instructions,
+      evalCases: model.evalCases,
+      written: { model: model.model, check: model.check },
+    };
+  }
+  const again = recheckInstructions(model, evidence);
+  return {
+    instructions: again.instructions,
+    evalCases: again.evalCases,
+    written: { model: model.model, check: model.check, recheck: again.check },
+  };
 }
 
 function sameNumbers(a: number[], b: number[]): boolean {

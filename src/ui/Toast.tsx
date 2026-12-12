@@ -19,11 +19,7 @@ export function ToastHost({ children }: { children: ReactNode }) {
     setToast({ ...spec, key: counter.current });
   }, []);
 
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), SHOWN_MS);
-    return () => clearTimeout(timer);
-  }, [toast]);
+  const dismiss = useCallback(() => setToast(null), []);
 
   const value = useMemo(() => show, [show]);
 
@@ -32,24 +28,50 @@ export function ToastHost({ children }: { children: ReactNode }) {
       {children}
       {/* The live region stays mounted so a screen reader announces each new message. */}
       <div role="status" aria-live="polite">
-        {toast ? (
-          <div className="toast" key={toast.key}>
-            <span>{toast.message}</span>
-            {toast.action ? (
-              <button
-                type="button"
-                onClick={() => {
-                  toast.action?.run();
-                  setToast(null);
-                }}
-              >
-                {toast.action.label}
-              </button>
-            ) : null}
-          </div>
-        ) : null}
+        {toast ? <ToastView key={toast.key} toast={toast} onDone={dismiss} /> : null}
       </div>
     </ToastContext.Provider>
+  );
+}
+
+/** One toast. Keyed by the host, so a new toast starts with its own timer and hover state. */
+function ToastView({ toast, onDone }: { toast: ToastSpec; onDone(): void }) {
+  // The timer waits while the pointer or the focus is on the toast, so Undo cannot vanish
+  // under the hand that is reaching for it.
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (hovered || focused) return;
+    const timer = setTimeout(onDone, SHOWN_MS);
+    return () => clearTimeout(timer);
+  }, [hovered, focused, onDone]);
+
+  return (
+    <div
+      className="toast"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => {
+        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) {
+          setFocused(false);
+        }
+      }}
+    >
+      <span>{toast.message}</span>
+      {toast.action ? (
+        <button
+          type="button"
+          onClick={() => {
+            toast.action?.run();
+            onDone();
+          }}
+        >
+          {toast.action.label}
+        </button>
+      ) : null}
+    </div>
   );
 }
 

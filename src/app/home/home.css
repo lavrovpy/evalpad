@@ -1,5 +1,5 @@
-/* Home screen. tokens.css and app.css style h1-h3, p, textarea and .btn outside any cascade
-   layer, so a Tailwind utility cannot resize or re-space them; these classes can. */
+/* Home screen. This file is outside any cascade layer, so its rules beat Tailwind utilities
+   on the same element: a margin set here overrides an mt-* in the markup. */
 
 .home-title {
   font-size: var(--text-3xl);

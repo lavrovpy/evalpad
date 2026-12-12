@@ -60,6 +60,11 @@ export interface Item extends ItemDraft {
 export type ParseWarningCode =
   /** A prompt with no assistant text after it. */
   | "prompt-without-response"
+  /**
+   * Assistant text with no prompt the parser could show before it, such as the answer to a
+   * message that held only an image; `count` says how many answers.
+   */
+  | "response-without-prompt"
   /** A line or record that is not valid for the format; `count` says how many. */
   | "bad-record"
   /** Content the parser cannot show, such as images; `count` says how many. */

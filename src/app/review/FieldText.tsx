@@ -5,7 +5,9 @@ import { useEffect, useId, useMemo, useRef, useState, type Ref } from "react";
 
 import type { Comment } from "../../contracts/review";
 import { anchorComments, segmentText } from "../../core/review/anchor";
+import { canForbid } from "./commentScope";
 import { CommentCard, Composer, type CommentDraft } from "./Comments";
+import type { Draft } from "./drafts";
 import type { Field } from "./selection";
 import { lineIndexAt, linePieces, splitLines, type LineSpan } from "./textLines";
 
@@ -13,17 +15,16 @@ import { lineIndexAt, linePieces, splitLines, type LineSpan } from "./textLines"
 const PENDING_ID = "pending:";
 const FLASH_MS = 1200;
 
-export type ComposerTarget = { mode: "new"; start: number; end: number } | { mode: "edit"; commentId: string };
-
 interface FieldTextProps {
   field: Field;
   label: "Prompt" | "Response";
   text: string;
   comments: Comment[];
-  /** The composer, when it is open in this field. */
-  composer: ComposerTarget | null;
+  /** The comment being written, when it is in this field. */
+  composer: Draft | null;
   containerRef: Ref<HTMLDivElement>;
-  onSave(draft: CommentDraft): string | null;
+  onDraft(value: CommentDraft): void;
+  onSave(): string | null;
   onCancel(): void;
   onEdit(commentId: string): void;
   onDelete(commentId: string): void;
@@ -86,8 +87,9 @@ export function FieldText(props: FieldTextProps) {
       <Composer
         key={`edit-${comment.id}`}
         quote={comment.quote}
-        allowForbid={field === "response"}
-        initial={{ body: comment.body, suggestion: comment.suggestion ?? "", forbid: comment.forbid === true }}
+        allowForbid={canForbid(field, comment.start, comment.end, text)}
+        value={composer ?? { body: "", suggestion: "", forbid: false }}
+        onChange={props.onDraft}
         onSave={props.onSave}
         onCancel={props.onCancel}
       />
@@ -104,7 +106,8 @@ export function FieldText(props: FieldTextProps) {
     );
 
   return (
-    <div ref={containerRef} role="region" aria-label={label} data-field-text={field} className="field-box">
+    // Focusable, so the keyboard can comment on the whole field with c (ReviewScreen).
+    <div ref={containerRef} role="region" aria-label={label} data-field-text={field} tabIndex={0} className="field-box">
       {lines.map((line, index) => (
         <div key={index} data-line={index}>
           <div data-line-text="" data-start={line.start} data-end={line.end} className="chat-text line-text">
@@ -134,7 +137,9 @@ export function FieldText(props: FieldTextProps) {
             <Composer
               key={`new-${composer.start}-${composer.end}`}
               quote={text.slice(composer.start, composer.end)}
-              allowForbid={field === "response"}
+              allowForbid={canForbid(field, composer.start, composer.end, text)}
+              value={composer}
+              onChange={props.onDraft}
               onSave={props.onSave}
               onCancel={props.onCancel}
             />

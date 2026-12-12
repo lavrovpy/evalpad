@@ -92,6 +92,8 @@ describe("buildMarkdown", () => {
         "- Queue order: as imported",
         "- Where to change: prompts/support.md",
         "",
+        "Only 2 of 4 items were reviewed, so the share of bad items among them is not the failure rate of the whole history.",
+        "",
         "## Failure patterns",
         "",
         "| Pattern | Items | Share of bad items | Item numbers |",
@@ -104,7 +106,7 @@ describe("buildMarkdown", () => {
         "",
         "### 1. Made-up hours",
         "",
-        "- Change: Make the answers do what the reviewer asked for on these items: “Say the shop is closed on Sundays.”",
+        "- Change: What is wrong, in the reviewer's words: “Closed on Sundays.” What a good answer would do: “Say the shop is closed on Sundays.”",
         "- Where: prompts/support.md",
         "- Justified by: #3",
         "",
@@ -346,25 +348,36 @@ describe("buildMarkdown", () => {
     ]);
   });
 
-  it("warns that the bad share is not a failure rate when the reviewer saw likely problems first", () => {
+  it("warns that the bad share is not a failure rate when part of the history was reviewed, and names the ranking", () => {
+    // 8 of 12 reviewed. The queue may be back in imported order after a ranked review.
+    const caveat =
+      "Only 8 of 12 items were reviewed, so the share of bad items among them is not the failure rate of the whole history.";
     const ranked = section(
       markdown(shopEvidence({ order: "likely-problems", rankedBy: "model" })),
       "What was reviewed",
     );
-    const imported = section(markdown(shopEvidence()), "What was reviewed");
+    const importedAfterRanking = section(markdown(shopEvidence({ rankedBy: "model" })), "What was reviewed");
+    const unranked = section(markdown(shopEvidence()), "What was reviewed");
 
     expect(ranked).toContain("- Queue order: likely problems first, as ranked by a model\n");
-    expect(ranked).toContain(
-      "The reviewer saw likely problems first, so the share of bad items among those reviewed is not the failure rate of the whole history.",
-    );
-    expect(imported).toContain("- Queue order: as imported\n");
-    expect(imported).not.toContain("failure rate");
+    expect(importedAfterRanking).toContain("- Queue order: as imported\n");
+    for (const text of [ranked, importedAfterRanking]) {
+      expect(text).toContain(
+        `${caveat} The session has a ranking by a model, so the reviewed items may be the ones most likely to be problems.`,
+      );
+    }
+    expect(unranked).toContain(`${caveat}\n`);
+    expect(unranked).not.toContain("ranking");
   });
 
-  it("makes no failure-rate warning for a likely-problems order that has no ranking", () => {
-    const text = section(markdown(shopEvidence({ order: "likely-problems" })), "What was reviewed");
+  it("makes no failure-rate warning when every item was reviewed, whatever the order", () => {
+    const counts = { total: 8, reviewed: 8, good: 5, bad: 3, parked: 0, commented: 4 };
+    const text = section(
+      markdown(shopEvidence({ counts, order: "likely-problems", rankedBy: "signals" })),
+      "What was reviewed",
+    );
 
-    expect(text).toContain("- Queue order: likely problems first\n");
+    expect(text).toContain("- Queue order: likely problems first, as ranked by signals");
     expect(text).not.toContain("failure rate");
   });
 
@@ -443,6 +456,60 @@ describe("buildMarkdown", () => {
     );
     expect(text).toContain("### 1. Quote the return policy\n\n- Change: Add the 30-day window");
     expect(md).not.toContain("## Proposed eval cases");
+  });
+
+  it("names the bad items that get no eval case because the reviewer gave no reason", () => {
+    const evidence = shopEvidence();
+    const md = buildMarkdown({
+      evidence,
+      instructions: [],
+      evalCases: templateEvalCases(evidence),
+      options: OPTIONS,
+    });
+
+    expect(section(md, "Proposed eval cases")).toContain(
+      "No case is proposed for #9: the reviewer marked it bad without a tag, a comment or a note, so a judge would have nothing to check.",
+    );
+    expect(md).not.toContain("### case-009");
+  });
+
+  it("says which eval cases come from the reviewer's words when the model wrote none for those items", () => {
+    const evidence = shopEvidence();
+    const reviewerCases = templateEvalCases(evidence);
+    const modelCase: EvalCase = { ...(reviewerCases[0] as EvalCase), intent: "States the 30-day window.", origin: "model" };
+    const written = { model: "claude-opus-5-5", check: NO_DROPS };
+    const build = (evalCases: EvalCase[]) =>
+      section(buildMarkdown({ evidence, instructions: [], evalCases, options: OPTIONS, written }), "Proposed eval cases");
+
+    const hours = reviewerCases[1] as EvalCase;
+    expect(build([modelCase, hours, { ...hours, id: "case-009", fromItem: 9 }])).toContain(
+      "The model wrote no case for #5 and #9, so those cases are assembled from the reviewer's own words.",
+    );
+    expect(build([modelCase, hours])).toContain(
+      "The model wrote no case for #5, so that case is assembled from the reviewer's own words.",
+    );
+    expect(build([modelCase])).not.toContain("reviewer's own words");
+  });
+
+  it("says when the labels changed after the model wrote, and what the second check removed", () => {
+    const build = (recheck: DraftCheck) =>
+      section(
+        buildMarkdown({
+          evidence: shopEvidence(),
+          instructions: [],
+          evalCases: [],
+          options: OPTIONS,
+          written: { model: "claude-opus-5-5", check: NO_DROPS, recheck },
+        }),
+        "Instructions",
+      );
+
+    expect(build({ ...NO_DROPS, droppedCitations: 1, droppedCases: 1 })).toContain(
+      "The labels changed after claude-opus-5-5 wrote these instructions, so the app checked them again against the current labels. It removed what did not check out: 1 citation of an item that is not a bad item in this review and 1 eval case for an item that is not bad or that already had a case.",
+    );
+    expect(build(NO_DROPS)).toContain(
+      "The labels changed after claude-opus-5-5 wrote these instructions, so the app checked them again against the current labels.\n",
+    );
   });
 
   it("says nothing about removals when the check removed nothing", () => {

@@ -177,6 +177,8 @@ interface Step {
   size: number;
   /** An exchange longer than the largest window was kept as it was marked. */
   long?: boolean;
+  /** The largest window held no exchange, and reading moves on past it. */
+  empty?: boolean;
 }
 
 /**
@@ -193,7 +195,12 @@ function nextStep(
   const { start, end, size, total } = window;
   const last = items.at(-1);
   if (end === total) return { keep: items, next: total + 1, size: WINDOW_LINES };
-  if (!last) return { keep: items, next: end + 1, size: WINDOW_LINES };
+  if (!last) {
+    // A prompt longer than the window shows no response, so the model leaves it out: the same
+    // lines are read again in a larger window before reading moves on.
+    if (size < MAX_WINDOW_LINES) return { keep: [], next: start, size: size * 2 };
+    return { keep: [], next: end + 1, size: WINDOW_LINES, empty: true };
+  }
 
   const after = (item: ResolvedItem) =>
     Math.max(firstTextLineFrom(input, index, item.responseSpan.end), start + 1);
@@ -212,7 +219,13 @@ function nextStep(
 
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
 
-function warningsFor(refused: number, long: number, stoppedAt: number | undefined, total: number) {
+function warningsFor(
+  refused: number,
+  long: number,
+  gaps: [number, number][],
+  stoppedAt: number | undefined,
+  total: number,
+) {
   const warnings: ParseWarning[] = [];
   if (refused > 0) {
     warnings.push({
@@ -226,6 +239,14 @@ function warningsFor(refused: number, long: number, stoppedAt: number | undefine
       code: "truncated",
       count: long,
       message: `${plural(long, "One exchange is", `${long} exchanges are`)} longer than the ${MAX_WINDOW_LINES} lines the model reads at once, so ${plural(long, "its response", "their responses")} may end early.`,
+    });
+  }
+  if (gaps.length > 0) {
+    const ranges = gaps.map(([first, last]) => `${first} to ${last}`);
+    const listed = ranges.length === 1 ? ranges.join("") : `${ranges.slice(0, -1).join(", ")} and ${ranges.at(-1) ?? ""}`;
+    warnings.push({
+      code: "truncated",
+      message: `The model found no exchange in lines ${listed} of ${total}. It reads at most ${MAX_WINDOW_LINES} lines at once, so a prompt longer than that, and its answer, may be missing.`,
     });
   }
   if (stoppedAt !== undefined) {
@@ -249,6 +270,8 @@ export async function markWithModel(
   let calls = 0;
   let marksSeen = 0;
   let long = 0;
+  /** Lines where the largest window found no exchange, merged where they touch. */
+  const gaps: [number, number][] = [];
   let stoppedAt: number | undefined;
   let start = 1;
   let size = WINDOW_LINES;
@@ -285,6 +308,13 @@ export async function markWithModel(
     refusals.push(...resolved.refusals.filter((r) => !isReadAgain(r)));
     accepted.push(...step.keep);
     if (step.long) long++;
+    // The last window finding nothing right after a gap is the rest of the same gap.
+    const gap = gaps.at(-1);
+    const extendsGap = gap !== undefined && gap[1] === start - 1;
+    if (step.empty || (extendsGap && end === total && step.keep.length === 0)) {
+      if (gap !== undefined && extendsGap) gap[1] = end;
+      else gaps.push([start, end]);
+    }
 
     marksSeen += marks.length;
     start = step.next;
@@ -303,7 +333,7 @@ export async function markWithModel(
       format: "model-marked",
       conversations: [{ id: CONVERSATION_ID }],
       items,
-      warnings: warningsFor(refusals.length, long, stoppedAt, total),
+      warnings: warningsFor(refusals.length, long, gaps, stoppedAt, total),
     },
     refusals,
     calls,

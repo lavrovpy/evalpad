@@ -22,7 +22,7 @@ The useful eval cases for an LLM feature are already in its history: the answers
    Anything else can be read with your own API key: a model locates each prompt and response. It returns line ranges and short anchors, never text. The app cuts the text out of your paste itself and refuses any mark it cannot find there word for word, so a model cannot rewrite what you review.
 2. **Review.** One item at a time: the prompt and the response as they were. `g` good, `b` bad, `s` not sure. Tag failures in your own words and reuse the tags with `1` to `9`. Select any passage and press `c` to say what is wrong there and what it should have said. Undo works across reloads; everything saves as you go.
 3. **Reach the valuable items first.** Filter, search, or order the queue by likely problems. With no key the order comes from plain signals (the user pushed back or asked again, the answer declines, the length is unusual). With a key a model ranks the items. Either way the ranking only orders the queue: you see no score and no reason until you have given your own verdict, because a visible prediction pulls a reviewer toward it.
-4. **Copy for your agent.** One button gives you Markdown with what was reviewed, the failure patterns with counts, the evidence (verbatim quotes with your comments), instructions that say what to change and where with the items that justify each one, and proposed eval cases (the input, what a good answer must do and must not do, exact forbidden strings). With no key the instructions are assembled from your own words. With a key a model writes them, and the app removes every citation and every quoted string it cannot verify against your review. The labels are also available as JSON.
+4. **Copy for your agent.** One button gives you Markdown with what was reviewed, the failure patterns with counts, the evidence (verbatim quotes with your comments), instructions that say what to change and where with the items that justify each one, and proposed eval cases (the input, what a good answer must do and must not do, exact forbidden strings). With no key the instructions are assembled from your own words. With a key a model writes them. The app removes every cited item number that is not a bad item of your review and every forbidden string that is not exact text of the cited response, and says how many it removed; the rest of the wording is the model's. The labels are also available as JSON.
 
 ## Using the export with an agent
 
@@ -73,7 +73,7 @@ The logic lives in `src/core` as pure TypeScript with tests beside it: the parse
 - It does not run evals or judges; it produces the cases and the instructions.
 - Responses are shown as plain text, not rendered Markdown, so that comment positions stay exact.
 - The keyless ranking signals are English phrases.
-- Built for a desktop browser.
+- Built for a desktop browser and its keyboard. The review screen has a single-column layout for a phone, tested in Chromium's emulation only.
 
 ## Licence
 

@@ -33,6 +33,31 @@ export function promptWithoutResponseWarning(count: number): ParseWarning {
   };
 }
 
+export function responseWithoutPromptWarning(count: number): ParseWarning {
+  return {
+    code: "response-without-prompt",
+    count,
+    message: plural(
+      count,
+      "response had no prompt before it and was skipped.",
+      "responses had no prompt before them and were skipped.",
+    ),
+  };
+}
+
+/** The answer to a user turn of only images or files: it answers no prompt the reviewer can read. */
+export function attachmentAnswerWarning(count: number): ParseWarning {
+  return {
+    code: "response-without-prompt",
+    count,
+    message: plural(
+      count,
+      "answer to a message that held only an image or a file was skipped.",
+      "answers to messages that held only an image or a file were skipped.",
+    ),
+  };
+}
+
 export function unreadableRecordWarning(count: number): ParseWarning {
   return {
     code: "bad-record",

@@ -48,9 +48,11 @@ export function commandFor({ key, shiftKey, metaKey, ctrlKey, altKey }: KeyInput
     if (lower !== "z") return null;
     return shiftKey ? { type: "redo" } : { type: "undo" };
   }
-  // "?" needs Shift on most layouts and not on some, so its Shift state is not read.
+  // "?", "/" and the digits need Shift on some layouts and not on others (German types /
+  // as Shift+7, French AZERTY types digits with Shift), so their Shift state is not read.
   if (key === "?") return { type: "guide" };
-  if (shiftKey) return lower === "z" ? { type: "redo" } : null;
+  if (key === "/") return { type: "search" };
   if (/^[1-9]$/.test(key)) return { type: "tag", index: Number(key) - 1 };
+  if (shiftKey) return lower === "z" ? { type: "redo" } : null;
   return PLAIN[lower] ?? null;
 }

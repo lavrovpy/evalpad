@@ -1,7 +1,7 @@
 // The browser's SessionStore. Three object stores keep a label change from rewriting the
 // chat text: saveState touches meta and state only. Requests are wrapped in promises by hand.
 
-import type { Corpus, Session, SessionMeta, SessionStore } from "../../contracts/session";
+import { SessionChangedError, type Corpus, type Session, type SessionMeta, type SessionStore } from "../../contracts/session";
 import type { ReviewState } from "../../contracts/review";
 import { APP_NAME } from "../../brand";
 
@@ -100,14 +100,23 @@ export function createIdbStore(factory?: IDBFactory, dbName: string = APP_NAME):
       await done;
     },
 
-    async saveState(meta, state) {
+    async saveState(meta, state, expectedUpdatedAt) {
       const tx = await begin(["meta", "state"], "readwrite");
       const done = transactionDone(tx, "Saving review state");
-      const existing = await requestResult(tx.objectStore("meta").get(meta.id), "Saving review state");
+      const existing = await requestResult<SessionMeta | undefined>(
+        tx.objectStore("meta").get(meta.id),
+        "Saving review state",
+      );
       if (!existing) {
         tx.abort();
         await done.catch(() => undefined);
         throw new Error(`Cannot save state: no session "${meta.id}".`);
+      }
+      // Checked in the same transaction as the write, so no other tab's write can land between.
+      if (expectedUpdatedAt !== undefined && existing.updatedAt !== expectedUpdatedAt) {
+        tx.abort();
+        await done.catch(() => undefined);
+        throw new SessionChangedError(meta.id);
       }
       tx.objectStore("meta").put(meta);
       tx.objectStore("state").put(state);

@@ -39,6 +39,13 @@ describe("commandFor", () => {
     expect(press("?")).toEqual({ type: "guide" });
   });
 
+  it("reads / and the digits whether or not the layout needs Shift for them", () => {
+    // German layouts type / as Shift+7; French AZERTY types digits with Shift.
+    expect(press("/", { shift: true })).toEqual({ type: "search" });
+    expect(press("1", { shift: true })).toEqual({ type: "tag", index: 0 });
+    expect(press("9", { shift: true })).toEqual({ type: "tag", index: 8 });
+  });
+
   it("redoes with Shift+Z and with Cmd or Ctrl plus Shift+Z, and undoes with Cmd or Ctrl+Z", () => {
     expect(press("Z", { shift: true })).toEqual({ type: "redo" });
     expect(press("z", { meta: true })).toEqual({ type: "undo" });

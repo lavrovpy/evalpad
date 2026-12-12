@@ -146,4 +146,9 @@ export interface ExportBundle {
   }[];
   instructions: Instruction[];
   evalCases: EvalCase[];
+  /**
+   * Set when a model wrote the instructions and the reviewer changed labels afterwards. They
+   * were checked again against the labels at export, and what no longer held was removed.
+   */
+  labelsChangedAfterInstructions?: true;
 }

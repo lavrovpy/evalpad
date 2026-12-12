@@ -160,6 +160,18 @@ describe("buildBundle", () => {
     expect(bundle.evalCases).toEqual(evalCases);
   });
 
+  it("flags instructions a model wrote before the labels changed, and only those", () => {
+    const session = railSession(REVIEWS);
+    const evidence = buildEvidence(session);
+    const input = { session, evidence, instructions: [], evalCases: [], exportedAt: EXPORTED_AT };
+
+    expect(buildBundle({ ...input, labelsChangedAfterInstructions: true }).labelsChangedAfterInstructions).toBe(true);
+    expect(buildBundle(input)).not.toHaveProperty("labelsChangedAfterInstructions");
+    expect(buildBundle({ ...input, labelsChangedAfterInstructions: false })).not.toHaveProperty(
+      "labelsChangedAfterInstructions",
+    );
+  });
+
   it("survives a JSON round trip unchanged, so a program reads what the app wrote", () => {
     const bundle = bundleOf(railSession(REVIEWS));
 

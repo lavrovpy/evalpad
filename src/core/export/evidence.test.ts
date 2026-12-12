@@ -4,7 +4,7 @@ import type { Conversation, Item } from "../../contracts/items";
 import type { Comment, QueueView, Ranking, Review, TagDef } from "../../contracts/review";
 import type { Session } from "../../contracts/session";
 import { initialReviewState } from "../review/initialState";
-import { buildEvidence, evidenceHash } from "./evidence";
+import { buildEvidence, evidenceHash, notesWithoutVerdict } from "./evidence";
 
 // An invented support assistant for an invented bike shop, Larkspur Cycles.
 
@@ -248,7 +248,9 @@ describe("buildEvidence", () => {
     ]);
   });
 
-  it("says how the queue was ordered and names the ranking only when it ordered the queue", () => {
+  it("says how the queue is ordered and names the session's ranking whenever it has one", () => {
+    // The order at export time does not say which order the reviewer used, so a ranking the
+    // reviewer may have followed is named even when the queue is back in imported order.
     const ranking: Ranking = { source: "signals", createdAt: AT, entries: {} };
     const ranked = shopSession();
     ranked.state.view.order = "likely-problems";
@@ -257,8 +259,8 @@ describe("buildEvidence", () => {
     imported.state.ranking = ranking;
 
     expect(buildEvidence(ranked)).toMatchObject({ order: "likely-problems", rankedBy: "signals" });
-    expect(buildEvidence(imported).order).toBe("imported");
-    expect(buildEvidence(imported).rankedBy).toBeUndefined();
+    expect(buildEvidence(imported)).toMatchObject({ order: "imported", rankedBy: "signals" });
+    expect(buildEvidence(shopSession()).rankedBy).toBeUndefined();
   });
 
   it("keeps the reviewer's target trimmed and leaves it out when blank", () => {
@@ -276,6 +278,27 @@ describe("buildEvidence", () => {
       sessionName: "Larkspur support, October",
       format: "openai-messages",
     });
+  });
+});
+
+describe("notesWithoutVerdict", () => {
+  it("names the items whose comments or note the Markdown leaves out because they have no verdict", () => {
+    const s = shopSession();
+    s.state.reviews["item-1"] = {
+      tags: [],
+      comments: [comment(TUBE_RESPONSE, "9 euros", "Price is 11 now.")],
+    };
+
+    // #1 is unlabelled with a comment, #5 is set aside with a note; #2 to #4 have verdicts.
+    expect(notesWithoutVerdict(s)).toEqual([1, 5]);
+    expect(buildEvidence(s).bad.map((b) => b.n)).toEqual([2, 3, 4]);
+    expect(buildEvidence(s).goodWithNotes).toEqual([]);
+  });
+
+  it("ignores an unlabelled item with a blank note and no comment", () => {
+    const s = session({ items: [item(1, "a", "b")], reviews: { "item-1": { tags: [], comments: [], note: "  " } } });
+
+    expect(notesWithoutVerdict(s)).toEqual([]);
   });
 });
 
