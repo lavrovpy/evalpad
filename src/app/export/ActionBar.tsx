@@ -7,7 +7,7 @@ interface ActionBarProps {
   onDownloadMarkdown(): void;
   onCopyJson(): Promise<boolean>;
   onDownloadJson(): void;
-  /** Why the last copy failed and what to do instead. */
+  /** Why the last copy failed and what to do instead, or why the JSON could not be built. */
   copyProblem: string | null;
 }
 

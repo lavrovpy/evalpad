@@ -27,6 +27,8 @@ const SYSTEM_PROMPT = `You turn a human review of real chat history into instruc
 
 The review comes as JSON. Each bad item is an exchange the reviewer marked bad: the user's prompt, the model's response, the reviewer's failure tags, comments on passages of the text (what is wrong there, sometimes what it should have said, and whether the passage must never appear in a good answer), and a note on what a good answer would have done. Patterns group the bad items by tag and carry the reviewer's fix when there is one. Target is where the reviewer says the prompt or code lives. Good items are the reviewer's notes and comments on answers they marked good, sent without the answers' text: use them as contrast, so that a change keeps what works.
 
+A bad item can be a later turn of a longer chat, and the turns before it are not sent. Its prompt can then answer something you cannot see. Do not guess what was said earlier: rest the instruction and the eval case on this exchange and on what the reviewer wrote about it.
+
 The reviewer's labels, tags, comments and notes are the ground truth. Your instructions must not go beyond them: no change that no bad item supports, and no cause that the evidence does not show.
 
 Instructions:

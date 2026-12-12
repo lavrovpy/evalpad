@@ -392,6 +392,16 @@ describe("writeInstructions", () => {
     expect(system).toContain("verifies every citation and every forbidden string");
   });
 
+  it("tells the model that a bad item can be a later turn of a chat whose earlier turns it is not sent", async () => {
+    const { client, requests } = scriptedClient(goodReply);
+
+    await writeInstructions(shopEvidence(), client, { now: NOW });
+
+    const system = requests[0]?.system ?? "";
+    expect(system).toContain("A bad item can be a later turn of a longer chat, and the turns before it are not sent.");
+    expect(system).toContain("Do not guess what was said earlier");
+  });
+
   it("sends the target, the patterns, every bad item and the good items the reviewer commented on", async () => {
     const { client, requests } = scriptedClient(goodReply);
 

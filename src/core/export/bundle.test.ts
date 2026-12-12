@@ -167,6 +167,7 @@ describe("buildBundle", () => {
     session.corpus.items = ITEMS.map((item) => ({
       ...item,
       conversationId: "trip",
+      turn: item.n - 1,
       ...(item.n === 1 ? { response: long } : {}),
     }));
 

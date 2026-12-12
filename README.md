@@ -28,7 +28,7 @@ The useful eval cases for an LLM feature are already in its history: the answers
 
 Open the repository that holds the prompt in Claude Code, Cursor or another coding agent, paste the export, and ask it to make the changes. The export tells the agent the rules: each instruction cites items, the evidence is verbatim, a bad response is evidence of a failure and never an expected output, and behaviour that no item supports stays as it is. Fill in "Where does this prompt live?" on the export screen so the agent starts in the right file.
 
-The proposed eval cases are written to be dropped into an eval suite: an intent for a judge, plus exact strings a good answer never contains. A case from the middle of a chat comes with the turns before its input, so it can be replayed: the Markdown points at them in the evidence, and the JSON carries them in the case's `earlier` field. Examples of acceptable wording are marked as examples, because an LLM judge treats a list of accepted answers as complete.
+The proposed eval cases are written to be dropped into an eval suite: an intent for a judge, plus exact strings a good answer never contains. A case from the middle of a chat comes with the turns before its input, so it can be replayed: the Markdown points at them in the evidence and says when it quotes them clipped or only the last 3, and the JSON carries all of them in full in the case's `earlier` field. Examples of acceptable wording are marked as examples, because an LLM judge treats a list of accepted answers as complete.
 
 ## Privacy
 

@@ -30,8 +30,19 @@ describe("placeInConversation", () => {
     expect(placeInConversation(index, items[4] as Item)).toEqual({ earlier: [], turn: 1, of: 1 });
   });
 
-  it("orders by item number when the source gave no turn", () => {
-    const loose = [item(7, "c"), item(6, "c")];
-    expect(placeInConversation(conversationIndex(loose), loose[0] as Item)).toMatchObject({ turn: 2, of: 2 });
+  it("gives items that share a conversation but have no turn no place in it", () => {
+    // What the CSV and prompt/response-pair parsers make of rows with the same system prompt.
+    const rows = [item(6, "system-1"), item(7, "system-1")];
+    const rowIndex = conversationIndex(rows);
+    for (const row of rows) expect(placeInConversation(rowIndex, row)).toEqual({ earlier: [], turn: 1, of: 1 });
+  });
+
+  it("leaves an item with no turn out of a conversation whose other items have one", () => {
+    const mixed = [item(1, "d", 0), item(2, "d"), item(3, "d", 1)];
+    expect(placeInConversation(conversationIndex(mixed), mixed[2] as Item)).toMatchObject({
+      earlier: [mixed[0]],
+      turn: 2,
+      of: 2,
+    });
   });
 });

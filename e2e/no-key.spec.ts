@@ -332,6 +332,30 @@ test.describe("formats", () => {
     await expectReviewed(page, 0, 3);
   });
 
+  test("rows of a CSV that share a system prompt are not shown or exported as turns of one chat", async ({ page }) => {
+    await page.goto("./");
+    await page.getByRole("textbox", { name: "Chat history" }).fill(fixtureText("parse/csv/semicolon.csv"));
+    await page.getByRole("button", { name: "Start review" }).click();
+    await expect(openItemHeading(page)).toHaveText("#1");
+
+    // #1 and #2 have the same system text and no conversation column.
+    await page.keyboard.press("j");
+    await expect(openItemHeading(page)).toHaveText("#2");
+    const item = page.getByRole("article");
+    await expect(item.getByText("system prompt", { exact: true })).toBeVisible();
+    await expect(item).not.toContainText("earlier in this conversation");
+    await expect(item).not.toContainText("turn 2 of");
+
+    await page.keyboard.press("b");
+    await addTag(page, "wrong sum");
+    await page.getByRole("link", { name: "export", exact: true }).click();
+    await expect(exportPreview(page)).toContainText("### #2: wrong sum");
+    const markdown = await previewText(page);
+    expect(markdown).toContain("**System prompt:**\n\n> You are a calculator.\n\n**Prompt:**\n\n> What is 3+3?\n");
+    expect(markdown).not.toContain("Earlier in this conversation");
+    expect(markdown).not.toContain("of its conversation");
+  });
+
   test("a Claude Code session chosen as a file shows its summary", async ({ page }) => {
     await page.goto("./");
     const chooser = page.waitForEvent("filechooser");

@@ -18,11 +18,14 @@ import { exportContent, exportStats, failureRows, pickSource, type SourceChoice 
 import { EvalCasesOption } from "./EvalCasesOption";
 import { ExportPreview } from "./ExportPreview";
 import { FailurePatterns } from "./FailurePatterns";
-import { downloadText, exportFileNames } from "./files";
+import { bundleText, downloadText, exportFileNames } from "./files";
 import { InstructionsSource } from "./InstructionsSource";
 import { StatTiles } from "./StatTiles";
 import { TargetField } from "./TargetField";
 import { useWriteInstructions } from "./useWriteInstructions";
+
+const JSON_TOO_LARGE =
+  "The JSON of this review is too large for this browser to build: each eval case repeats the turns before it. The Markdown is not affected.";
 
 export function ExportScreen() {
   const { session, dispatch } = useSessionApi();
@@ -55,22 +58,23 @@ export function ExportScreen() {
       }),
     [evidence, content, includeEvalCases, exportedAt],
   );
-  const json = useMemo(
-    () =>
-      JSON.stringify(
-        buildBundle({
-          session,
-          evidence,
-          instructions: content.instructions,
-          evalCases: content.evalCases,
-          exportedAt,
-          labelsChangedAfterInstructions: content.written?.recheck !== undefined,
-        }),
-        null,
-        2,
-      ),
-    [session, evidence, content, exportedAt],
-  );
+  // Built when a JSON button asks for it, not on every render: each eval case repeats the
+  // turns before its input, so for a long chat this text runs to many megabytes.
+  const jsonText = () => {
+    const text = bundleText(
+      buildBundle({
+        session,
+        evidence,
+        instructions: content.instructions,
+        evalCases: content.evalCases,
+        exportedAt,
+        labelsChangedAfterInstructions: content.written?.recheck !== undefined,
+      }),
+    );
+    if (text === undefined) setCopyProblem(JSON_TOO_LARGE);
+    else if (copyProblem === JSON_TOO_LARGE) setCopyProblem(null);
+    return text;
+  };
 
   const onWritten = useCallback(
     (value: ModelInstructions) => {
@@ -143,10 +147,15 @@ export function ExportScreen() {
             )
           }
           onDownloadMarkdown={() => downloadText(markdown, files.markdown, "text/markdown;charset=utf-8")}
-          onCopyJson={() =>
-            copy(json, "Copied the JSON.", "This browser blocked copying. Use Download JSON instead.")
-          }
-          onDownloadJson={() => downloadText(json, files.json, "application/json;charset=utf-8")}
+          onCopyJson={async () => {
+            const json = jsonText();
+            if (json === undefined) return false;
+            return copy(json, "Copied the JSON.", "This browser blocked copying. Use Download JSON instead.");
+          }}
+          onDownloadJson={() => {
+            const json = jsonText();
+            if (json !== undefined) downloadText(json, files.json, "application/json;charset=utf-8");
+          }}
           copyProblem={copyProblem}
         />
         <ExportPreview markdown={markdown} />

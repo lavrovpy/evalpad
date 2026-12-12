@@ -2,6 +2,7 @@
 // a review. User text goes into blockquotes line by line, so nothing in it (a heading, a
 // list, a code fence) can escape into the document's own structure.
 
+import { APP_NAME } from "../../brand";
 import type {
   EarlierTurn,
   EvalCase,
@@ -138,8 +139,11 @@ function instructionsSection(input: {
     return ["## Instructions", "No item is marked bad, so there is nothing to change yet."];
   }
   const { written } = input;
+  const withoutEarlier = input.evidence.bad.some((item) => (item.earlier?.length ?? 0) > 0)
+    ? " The model was sent each bad item without the turns the evidence quotes as earlier context, so it wrote without them."
+    : "";
   const source = written
-    ? `These instructions were written by ${inline(written.model)} from the labeled evidence, and the app checked every citation.${removals(written.check)}`
+    ? `These instructions were written by ${inline(written.model)} from the labeled evidence, and the app checked every citation.${removals(written.check)}${withoutEarlier}`
     : "These instructions were assembled from the reviewer's own words, with no model.";
   return [
     "## Instructions",
@@ -257,14 +261,31 @@ function earlierBlocks(earlier: EarlierTurn[], clipAt: number): string[] {
   ];
 }
 
-/** Says where the turns before a case's input are. They are quoted once, in the evidence. */
-function replayLine(item: number, before: number): string {
+/** True when the evidence does not hold these turns in full: it leaves some out or clips one. */
+function quotedInPart(earlier: EarlierTurn[], clipAt: number): boolean {
+  return (
+    earlier.length > EARLIER_TURNS_QUOTED ||
+    earlier.some((turn) => isClipped(turn.prompt, clipAt) || isClipped(turn.response, clipAt))
+  );
+}
+
+/**
+ * Says where the turns before a case's input are. They are quoted once, in the evidence; a
+ * replay needs them whole, so where the evidence has less the line names the JSON export.
+ */
+function replayLine(item: number, earlier: EarlierTurn[], clipAt: number): string {
+  const before = earlier.length;
   const lead = `This input is turn ${before + 1} of its conversation, so a replay sends`;
-  if (before === 1) return `${lead} the turn before it first: it is quoted under #${item} in the evidence.`;
-  const turns = `${lead} the ${before} turns before it first, in order:`;
-  return before <= EARLIER_TURNS_QUOTED
-    ? `${turns} they are quoted under #${item} in the evidence.`
-    : `${turns} the evidence under #${item} quotes only the last ${EARLIER_TURNS_QUOTED} of them, and the JSON export carries all ${before} in this case's \`earlier\` field.`;
+  const turns = before === 1 ? `${lead} the turn before it first:` : `${lead} the ${before} turns before it first, in order:`;
+  if (before > EARLIER_TURNS_QUOTED) {
+    return `${turns} the evidence under #${item} quotes only the last ${EARLIER_TURNS_QUOTED} of them, and the JSON export carries all ${before} in this case's \`earlier\` field.`;
+  }
+  if (quotedInPart(earlier, clipAt)) {
+    return before === 1
+      ? `${turns} the evidence under #${item} quotes it clipped, and the JSON export carries it whole in this case's \`earlier\` field.`
+      : `${turns} the evidence under #${item} quotes them with the long ones clipped, and the JSON export carries all ${before} whole in this case's \`earlier\` field.`;
+  }
+  return `${turns} ${before === 1 ? "it is" : "they are"} quoted under #${item} in the evidence.`;
 }
 
 function commentBlocks(comment: EvidenceComment): string[] {
@@ -293,6 +314,7 @@ function evalCasesSection(
   const filledIn = written ? cases.filter((c) => c.origin === "reviewer").map((c) => c.fromItem) : [];
   const covered = new Set(cases.map((c) => c.fromItem));
   const withoutCase = evidence.bad.filter((item) => !covered.has(item.n)).map((item) => `#${item.n}`);
+  const namesJson = cases.some((c) => quotedInPart(c.earlier ?? [], clipAt));
   const blocks = [
     "## Proposed eval cases",
     "Each case comes from one bad item and checks that the change fixed it.",
@@ -310,6 +332,12 @@ function evalCasesSection(
       "- The original response is evidence of the failure, not an expected output. Do not compare new answers to it.",
       "- A must line is a property of a good answer. Where it gives wording, that wording is one example of an acceptable answer, not the only one.",
       "- Must-not-contain strings are exact: a good answer contains none of them, character for character. They are written as JSON string literals.",
+      // Copy for my agent gives the agent this document alone.
+      ...(namesJson
+        ? [
+            `- The JSON export that a case names is a second export of this same review, and it is not part of this document. It holds every turn before each case's input in full. Ask the reviewer for it: ${APP_NAME}, the app that made this document, has a JSON download on its export screen.`,
+          ]
+        : []),
     ].join("\n"),
   ];
   for (const c of cases) {
@@ -321,7 +349,7 @@ function evalCasesSection(
       ].join("\n"),
     );
     blocks.push("**Input:**", quote(c.input, clipAt));
-    if (c.earlier && c.earlier.length > 0) blocks.push(replayLine(c.fromItem, c.earlier.length));
+    if (c.earlier && c.earlier.length > 0) blocks.push(replayLine(c.fromItem, c.earlier, clipAt));
     if (c.system !== undefined) {
       const quotedAt = systemFirstSeen.get(c.system);
       if (quotedAt === undefined) blocks.push("**System prompt:**", quote(c.system, SYSTEM_PROMPT_CLIP));
@@ -347,7 +375,7 @@ function evalCasesSection(
 function quote(text: string, clipAt = Infinity): string {
   let shown = text;
   let marker: string | undefined;
-  if (text.length > clipAt) {
+  if (isClipped(text, clipAt)) {
     let end = Math.max(0, Math.floor(clipAt));
     // Never split a surrogate pair: half an emoji is not the user's text.
     if (end > 0 && isHighSurrogate(text.charCodeAt(end - 1))) end--;
@@ -357,6 +385,10 @@ function quote(text: string, clipAt = Infinity): string {
   const lines = shown.split(/\r\n|\r|\n/).map((line) => (line === "" ? ">" : `> ${line}`));
   if (marker) lines.push(marker);
   return lines.join("\n");
+}
+
+function isClipped(text: string, clipAt: number): boolean {
+  return text.length > clipAt;
 }
 
 /** A list item whose later lines stay inside the item. */

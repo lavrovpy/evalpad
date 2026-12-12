@@ -3,19 +3,22 @@
 
 import type { Item } from "../../contracts/items";
 
-/** Items by conversation id, in turn order. Built once per corpus. */
+/** The turns of each conversation by its id, in turn order. Built once per corpus. */
 export type ConversationIndex = Map<string, Item[]>;
 
 export function conversationIndex(items: Item[]): ConversationIndex {
   const index: ConversationIndex = new Map();
   for (const item of items) {
-    if (item.conversationId === undefined) continue;
+    // A conversation id alone does not make a turn: the CSV and prompt/response-pair parsers
+    // put rows that are not a dialogue into one conversation to hold the system prompt they
+    // share, and leave `turn` off to say so.
+    if (item.conversationId === undefined || item.turn === undefined) continue;
     const list = index.get(item.conversationId);
     if (list) list.push(item);
     else index.set(item.conversationId, [item]);
   }
   for (const list of index.values()) {
-    list.sort((a, b) => (a.turn ?? Infinity) - (b.turn ?? Infinity) || a.n - b.n);
+    list.sort((a, b) => (a.turn ?? 0) - (b.turn ?? 0) || a.n - b.n);
   }
   return index;
 }

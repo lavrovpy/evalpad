@@ -38,7 +38,7 @@ export interface EvidenceItem {
   system?: string;
   /**
    * The exchanges before this one in its conversation, oldest first. Absent for a first
-   * turn and for an item with no conversation.
+   * turn and for an item that is not a turn of a conversation.
    */
   earlier?: EarlierTurn[];
 }

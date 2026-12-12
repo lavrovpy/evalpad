@@ -212,7 +212,7 @@ describe("what the exports carry", () => {
       ...session,
       corpus: {
         ...session.corpus,
-        items: items.map((item) => (item.n <= 2 ? { ...item, conversationId: "chat-1" } : item)),
+        items: items.map((item) => (item.n <= 2 ? { ...item, conversationId: "chat-1", turn: item.n - 1 } : item)),
       },
     };
     const evidence = buildEvidence(chat);

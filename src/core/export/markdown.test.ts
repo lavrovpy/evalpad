@@ -581,6 +581,51 @@ describe("buildMarkdown", () => {
     expect(cases).not.toContain("about the gravel bike");
   });
 
+  it("says in an eval case when the evidence clips a turn before its input, and that the JSON carries it whole", () => {
+    const long = `${"We stock helmets, locks and lights all year round. ".repeat(20)}Ask at the desk.`;
+    const laterTurnAfter = (earlier: { prompt: string; response: string }[]) => {
+      const item = badItem(4, "And on Sunday?", "Open from 8.", { tags: ["Made-up hours"], earlier });
+      return markdown(
+        shopEvidence({
+          bad: [item],
+          patterns: [{ tag: "Made-up hours", count: 1, items: [4] }],
+          untagged: [],
+          goodWithNotes: [],
+        }),
+      );
+    };
+
+    const one = laterTurnAfter([{ prompt: "What do you stock?", response: long }]);
+    const three = laterTurnAfter([{ prompt: long, response: "Yes." }, ...earlierTurns(2)]);
+
+    expect(long.length).toBeGreaterThan(700);
+    // The reader can see that the quote is cut, and the case says where the rest is.
+    expect(section(one, "Evidence")).toContain(
+      `> *[Clipped: the first 700 of ${long.length} characters are shown.]*\n\n**Prompt:**\n\n> And on Sunday?\n`,
+    );
+    expect(section(one, "Proposed eval cases")).toContain(
+      "> And on Sunday?\n\nThis input is turn 2 of its conversation, so a replay sends the turn before it first: the evidence under #4 quotes it clipped, and the JSON export carries it whole in this case's `earlier` field.\n",
+    );
+    expect(section(three, "Proposed eval cases")).toContain(
+      "> And on Sunday?\n\nThis input is turn 4 of its conversation, so a replay sends the 3 turns before it first, in order: the evidence under #4 quotes them with the long ones clipped, and the JSON export carries all 3 whole in this case's `earlier` field.\n",
+    );
+  });
+
+  it("says what the JSON export is and how to get it, once, when a case sends the reader to it", () => {
+    const explained =
+      "- The JSON export that a case names is a second export of this same review, and it is not part of this document. It holds every turn before each case's input in full. Ask the reviewer for it: evalpad, the app that made this document, has a JSON download on its export screen.";
+    const leftOut = section(markdown(laterTurn(8, 5)), "Proposed eval cases");
+    const clipped = section(markdown(laterTurn(8, 1), { clipAt: 20 }), "Proposed eval cases");
+
+    // It closes the rules that open the section, before the first case.
+    expect(leftOut).toContain(`They are written as JSON string literals.\n${explained}\n\n### case-008, from #8\n`);
+    expect(clipped).toContain(`${explained}\n\n### case-008, from #8\n`);
+    expect(leftOut.split(explained)).toHaveLength(2);
+    // Every turn before the input is quoted whole in the evidence, so no case names the JSON.
+    expect(section(markdown(laterTurn(7, 3)), "Proposed eval cases")).not.toContain("JSON export");
+    expect(section(markdown(shopEvidence()), "Proposed eval cases")).not.toContain("JSON export");
+  });
+
   it("warns that the bad share is not a failure rate when part of the history was reviewed, and names the ranking", () => {
     // 8 of 12 reviewed. The queue may be back in imported order after a ranked review.
     const caveat =
@@ -758,6 +803,25 @@ describe("buildMarkdown", () => {
       "These instructions were written by claude-sonnet-5-5 from the labeled evidence, and the app checked every citation.\n",
     );
     expect(md).not.toContain("removed");
+  });
+
+  it("says that the model wrote without the earlier turns the evidence quotes, when a bad item has any", () => {
+    const notSent =
+      "The model was sent each bad item without the turns the evidence quotes as earlier context, so it wrote without them.";
+    const build = (evidence: Evidence, written?: { model: string; check: DraftCheck }) =>
+      section(
+        buildMarkdown({ evidence, instructions: [], evalCases: [], options: OPTIONS, ...(written ? { written } : {}) }),
+        "Instructions",
+      );
+    const chat = shopEvidence({ bad: [RETURNS, PUSHBACK] });
+    const written = { model: "claude-opus-5-5", check: { ...NO_DROPS, droppedCitations: 1 } };
+
+    expect(build(chat, written)).toContain(
+      `These instructions were written by claude-opus-5-5 from the labeled evidence, and the app checked every citation. It removed what did not check out: 1 citation of an item that is not a bad item in this review. ${notSent}\n`,
+    );
+    // No bad item is a later turn, or no model wrote: nothing to say.
+    expect(build(shopEvidence(), written)).not.toContain("earlier context");
+    expect(build(chat)).not.toContain("earlier context");
   });
 
   it("says there is nothing to change yet when no item is bad, and leaves the evidence out", () => {

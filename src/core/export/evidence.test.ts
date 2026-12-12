@@ -10,8 +10,16 @@ import { buildEvidence, evidenceHash, notesWithoutVerdict } from "./evidence";
 
 const AT = "2026-11-02T09:00:00.000Z";
 
-function item(n: number, prompt: string, response: string, conversationId?: string): Item {
-  return { id: `item-${n}`, n, prompt, response, ...(conversationId ? { conversationId } : {}) };
+/** `turn` is the item's 0-based place in its conversation, as every parser gives a dialogue. */
+function item(n: number, prompt: string, response: string, conversationId?: string, turn?: number): Item {
+  return {
+    id: `item-${n}`,
+    n,
+    prompt,
+    response,
+    ...(conversationId ? { conversationId } : {}),
+    ...(turn !== undefined ? { turn } : {}),
+  };
 }
 
 function tag(id: string, name: string, fix?: string): TagDef {
@@ -100,9 +108,9 @@ const TUBE_RESPONSE = "A 700x25-32c Presta tube fits. We stock the Fernway one f
 
 function shopSession(): Session {
   const items = [
-    item(1, TUBE_PROMPT, TUBE_RESPONSE, "conv-a"),
-    item(2, RETURN_PROMPT, RETURN_RESPONSE, "conv-a"),
-    item(3, HOURS_PROMPT, HOURS_RESPONSE, "conv-b"),
+    item(1, TUBE_PROMPT, TUBE_RESPONSE, "conv-a", 0),
+    item(2, RETURN_PROMPT, RETURN_RESPONSE, "conv-a", 1),
+    item(3, HOURS_PROMPT, HOURS_RESPONSE, "conv-b", 0),
     item(4, "Do you fix e-bikes?", "Yes, our workshop services e-bikes from all brands."),
     item(5, "Can I book a fitting?", "Sure, fittings take an hour and cost 60 euros."),
   ];
@@ -229,10 +237,10 @@ describe("buildEvidence", () => {
   it("gives a later turn the exchanges before it in its conversation, oldest first, and a first turn none", () => {
     const s = session({
       items: [
-        item(1, "Do you sell gravel bikes?", "Yes, the Fernway Trail.", "conv-a"),
-        item(2, HOURS_PROMPT, HOURS_RESPONSE, "conv-b"),
-        item(3, "Does it take 45 mm tyres?", "Yes, up to 50 mm.", "conv-a"),
-        item(4, "And mudguards?", "Yes, it has mounts for them.", "conv-a"),
+        item(1, "Do you sell gravel bikes?", "Yes, the Fernway Trail.", "conv-a", 0),
+        item(2, HOURS_PROMPT, HOURS_RESPONSE, "conv-b", 0),
+        item(3, "Does it take 45 mm tyres?", "Yes, up to 50 mm.", "conv-a", 1),
+        item(4, "And mudguards?", "Yes, it has mounts for them.", "conv-a", 2),
         item(5, "Do you fix e-bikes?", "Yes, our workshop services e-bikes from all brands."),
       ],
       reviews: {
@@ -261,13 +269,31 @@ describe("buildEvidence", () => {
   it("orders the earlier turns by the turn the source gave, as the review screen does", () => {
     const s = session({
       items: [
-        { ...item(1, "And on Saturday?", "From 9 to 17.", "conv-a"), turn: 1 },
-        { ...item(2, HOURS_PROMPT, HOURS_RESPONSE, "conv-a"), turn: 0 },
+        item(1, "And on Saturday?", "From 9 to 17.", "conv-a", 1),
+        item(2, HOURS_PROMPT, HOURS_RESPONSE, "conv-a", 0),
       ],
       reviews: { "item-1": bad([]) },
     });
 
     expect(buildEvidence(s).bad[0]?.earlier).toEqual([{ prompt: HOURS_PROMPT, response: HOURS_RESPONSE }]);
+  });
+
+  it("gives rows that share a conversation only for its system prompt no earlier turns", () => {
+    // A CSV with a system column and no conversation column: one conversation, no turns.
+    const s = session({
+      items: [
+        item(1, "What is 2+2?", "4", "system-1"),
+        item(2, "What is 3+3?", "7", "system-1"),
+        item(3, "What is 4+4?", "8", "system-1"),
+      ],
+      conversations: { "system-1": { id: "system-1", system: "You are a calculator." } },
+      reviews: { "item-2": bad([]), "item-3": good({ note: "Right." }) },
+    });
+
+    const evidence = buildEvidence(s);
+
+    expect(evidence.bad[0]).toMatchObject({ n: 2, system: "You are a calculator." });
+    for (const row of [...evidence.bad, ...evidence.goodWithNotes]) expect(row).not.toHaveProperty("earlier");
   });
 
   it("marks a comment orphaned when the text at its offsets is no longer its quote", () => {
