@@ -1,0 +1,327 @@
+// The Markdown export: what an AI coding agent, or a person briefing one, reads to act on
+// a review. User text goes into blockquotes line by line, so nothing in it (a heading, a
+// list, a code fence) can escape into the document's own structure.
+
+import type {
+  EvalCase,
+  Evidence,
+  EvidenceComment,
+  EvidenceItem,
+  Instruction,
+  MarkdownOptions,
+} from "../../contracts/export";
+import type { SourceFormat } from "../../contracts/items";
+import type { DraftCheck } from "../../contracts/llm";
+
+const FORMAT_WORDS: Record<SourceFormat, string> = {
+  "claude-code-jsonl": "Claude Code session (JSONL)",
+  "chatgpt-export": "ChatGPT export (conversations.json)",
+  "openai-messages": "OpenAI-style messages",
+  csv: "CSV with prompt and response columns",
+  "plain-text": "text with speaker labels",
+  "model-marked": "free-form text whose prompts and responses a model located",
+};
+
+const RANKED_BY_WORDS = {
+  signals: "signals computed in the browser, with no model",
+  model: "a model",
+} as const;
+
+export function buildMarkdown(input: {
+  evidence: Evidence;
+  instructions: Instruction[];
+  evalCases: EvalCase[];
+  options: MarkdownOptions;
+  written?: { model: string; check: DraftCheck };
+}): string {
+  const { evidence, options } = input;
+  const hasBad = evidence.bad.length > 0;
+  const blocks: string[] = [
+    `# Review of ${inline(evidence.sessionName)}`,
+    ...opening(),
+    ...whatWasReviewed(evidence),
+    ...(hasBad ? failurePatterns(evidence) : []),
+    ...instructionsSection(input),
+    ...(hasBad ? evidenceSection(evidence, options.clipAt) : []),
+    ...(hasBad && options.includeEvalCases && input.evalCases.length > 0
+      ? evalCasesSection(input.evalCases, options.clipAt)
+      : []),
+  ];
+  return finish(blocks.join("\n\n"));
+}
+
+function opening(): string[] {
+  return [
+    "This is a human review of real chat history: a reviewer read the answers a model gave, marked them good or bad, tagged the failures and commented on passages. Change the prompt or code that produced these answers as the instructions below say.",
+    [
+      "- Each instruction cites, by number, the items that justify it.",
+      "- The evidence quotes prompts and responses exactly as they were, and cuts long ones where marked.",
+      "- Do not change behaviour that no item supports.",
+      "- A bad response is evidence of a failure, not an expected output. Never use one as the answer to match.",
+    ].join("\n"),
+  ];
+}
+
+function whatWasReviewed(evidence: Evidence): string[] {
+  const { counts } = evidence;
+  const notReviewed = Math.max(0, counts.total - counts.reviewed - counts.parked);
+  const order =
+    evidence.order === "likely-problems"
+      ? `likely problems first${evidence.rankedBy ? `, as ranked by ${RANKED_BY_WORDS[evidence.rankedBy]}` : ""}`
+      : "as imported";
+  const facts = [
+    `- Source: ${FORMAT_WORDS[evidence.format]}`,
+    `- Items: ${counts.total}`,
+    `- Reviewed: ${counts.reviewed} (${counts.good} good, ${counts.bad} bad)`,
+    `- Set aside as not sure: ${counts.parked}`,
+    `- Not reviewed: ${notReviewed}`,
+    `- Queue order: ${order}`,
+    ...(evidence.target ? [`- Where to change: ${inline(evidence.target)}`] : []),
+  ];
+  return [
+    "## What was reviewed",
+    facts.join("\n"),
+    ...(evidence.order === "likely-problems"
+      ? [
+          "The reviewer saw likely problems first, so the share of bad items among those reviewed is not the failure rate of the whole history.",
+        ]
+      : []),
+  ];
+}
+
+function failurePatterns(evidence: Evidence): string[] {
+  const rows = evidence.patterns.map((p) => ({ name: p.tag, items: p.items }));
+  if (evidence.untagged.length > 0) rows.push({ name: "Untagged", items: evidence.untagged });
+  const badCount = evidence.bad.length;
+  const table = [
+    "| Pattern | Items | Share of bad items | Item numbers |",
+    "| --- | ---: | ---: | --- |",
+    ...rows.map(
+      (r) =>
+        `| ${cell(r.name)} | ${r.items.length} | ${Math.round((r.items.length * 100) / badCount)}% | ${refs(r.items)} |`,
+    ),
+  ].join("\n");
+  const overlap = rows.reduce((sum, r) => sum + r.items.length, 0) > badCount;
+  return [
+    "## Failure patterns",
+    table,
+    ...(overlap
+      ? ["An item can carry more than one tag, so the shares can add up to more than 100%."]
+      : []),
+  ];
+}
+
+function instructionsSection(input: {
+  evidence: Evidence;
+  instructions: Instruction[];
+  written?: { model: string; check: DraftCheck };
+}): string[] {
+  if (input.evidence.bad.length === 0) {
+    return ["## Instructions", "No item is marked bad, so there is nothing to change yet."];
+  }
+  const source = input.written
+    ? `These instructions were written by ${inline(input.written.model)} from the labeled evidence, and the app checked every citation.${removals(input.written.check)}`
+    : "These instructions were assembled from the reviewer's own words, with no model.";
+  return [
+    "## Instructions",
+    source,
+    ...(input.instructions.length === 0
+      ? ["None of them passed the check, so there is no instruction to act on."]
+      : []),
+    ...input.instructions.flatMap((instruction, i) => [
+      `### ${i + 1}. ${inline(instruction.title)}`,
+      [
+        `- Change: ${inline(instruction.change)}`,
+        `- Where: ${inline(instruction.where)}`,
+        `- Justified by: ${refs(instruction.items)}`,
+      ].join("\n"),
+    ]),
+  ];
+}
+
+function removals(check: DraftCheck): string {
+  const parts = [
+    counted(
+      check.droppedCitations,
+      "citation",
+      "of an item that is not a bad item in this review",
+      "of items that are not bad items in this review",
+    ),
+    counted(check.droppedInstructions, "instruction", "left with no valid citation"),
+    counted(
+      check.droppedForbidden,
+      "forbidden string",
+      "that is not exact text of its item's response",
+      "that are not exact text of their item's response",
+    ),
+    counted(
+      check.droppedCases,
+      "eval case",
+      "for an item that is not bad or that already had a case",
+      "for items that are not bad or that already had a case",
+    ),
+  ].filter((p) => p !== "");
+  return parts.length > 0 ? ` It removed what did not check out: ${listOf(parts)}.` : "";
+}
+
+function evidenceSection(evidence: Evidence, clipAt: number): string[] {
+  // A whole session often shares one system prompt; quote it once and point back after that.
+  const systemFirstSeen = new Map<string, number>();
+  const blocks = ["## Evidence"];
+  for (const item of evidence.bad) {
+    blocks.push(`### #${item.n}: ${item.tags.length > 0 ? inline(item.tags.join(", ")) : "untagged"}`);
+    blocks.push(...itemBlocks(item, clipAt, systemFirstSeen));
+  }
+  if (evidence.goodWithNotes.length > 0) {
+    blocks.push("### Answers marked good, and what the reviewer noted about them");
+    for (const item of evidence.goodWithNotes) {
+      blocks.push(`#### #${item.n}`);
+      blocks.push(...itemBlocks(item, clipAt, systemFirstSeen));
+    }
+  }
+  return blocks;
+}
+
+function itemBlocks(
+  item: EvidenceItem,
+  clipAt: number,
+  systemFirstSeen: Map<string, number>,
+): string[] {
+  const blocks: string[] = [];
+  if (item.conversationTitle) blocks.push(`Conversation: ${inline(item.conversationTitle)}`);
+  if (item.system !== undefined) {
+    const first = systemFirstSeen.get(item.system);
+    if (first === undefined) {
+      systemFirstSeen.set(item.system, item.n);
+      blocks.push("**System prompt:**", quote(item.system, clipAt));
+    } else {
+      blocks.push(`System prompt: the same as #${first}.`);
+    }
+  }
+  blocks.push("**Prompt:**", quote(item.prompt, clipAt));
+  blocks.push("**Response:**", quote(item.response, clipAt));
+  for (const comment of item.comments) blocks.push(...commentBlocks(comment));
+  // A labelled quote, not a bullet: a bullet here would join the last comment's list.
+  if (item.note) blocks.push("**Reviewer's note:**", quote(item.note));
+  return blocks;
+}
+
+function commentBlocks(comment: EvidenceComment): string[] {
+  const label = comment.orphaned
+    ? `**Comment on the ${comment.field} (this passage no longer matches the text):**`
+    : `**Comment on the ${comment.field}:**`;
+  const said = [
+    ...(comment.body.trim() ? [listItem("What is wrong", comment.body)] : []),
+    ...(comment.suggestion ? [listItem("What it should have said", comment.suggestion)] : []),
+    ...(comment.forbid && comment.field === "response"
+      ? ["- Forbidden: a good answer never contains this exact passage."]
+      : []),
+  ];
+  // The passage is the reviewer's evidence, so it is quoted whole even when the text it
+  // came from is clipped above.
+  return [label, quote(comment.quote), ...(said.length > 0 ? [said.join("\n")] : [])];
+}
+
+function evalCasesSection(cases: EvalCase[], clipAt: number): string[] {
+  const blocks = [
+    "## Proposed eval cases",
+    "Each case comes from one bad item and checks that the change fixed it.",
+    [
+      "- The original response is evidence of the failure, not an expected output. Do not compare new answers to it.",
+      "- A must line is a property of a good answer. Where it gives wording, that wording is one example of an acceptable answer, not the only one.",
+      "- Must-not-contain strings are exact: a good answer contains none of them, character for character. They are written as JSON string literals.",
+    ].join("\n"),
+  ];
+  for (const c of cases) {
+    blocks.push(`### ${c.id}, from #${c.fromItem}`);
+    blocks.push(
+      [
+        `- Tags: ${c.tags.length > 0 ? inline(c.tags.join(", ")) : "none"}`,
+        listItem("Intent", c.intent),
+      ].join("\n"),
+    );
+    blocks.push("**Input:**", quote(c.input, clipAt));
+    if (c.system !== undefined) blocks.push("**System prompt:**", quote(c.system, clipAt));
+    if (c.must.length > 0) {
+      blocks.push("**Must:**", c.must.map((line) => listItem("", line)).join("\n"));
+    }
+    if (c.mustNot.length > 0) {
+      blocks.push("**Must not:**", c.mustNot.map((line) => listItem("", line)).join("\n"));
+    }
+    if (c.forbiddenStrings.length > 0) {
+      blocks.push(
+        "**Must not contain (exact strings):**",
+        c.forbiddenStrings.map((s) => `- ${codeSpan(JSON.stringify(s))}`).join("\n"),
+      );
+    }
+  }
+  return blocks;
+}
+
+/** User text as a blockquote, every line prefixed, cut at `clipAt` with a marker inside the quote. */
+function quote(text: string, clipAt = Infinity): string {
+  let shown = text;
+  let marker: string | undefined;
+  if (text.length > clipAt) {
+    let end = Math.max(0, Math.floor(clipAt));
+    // Never split a surrogate pair: half an emoji is not the user's text.
+    if (end > 0 && isHighSurrogate(text.charCodeAt(end - 1))) end--;
+    shown = text.slice(0, end);
+    marker = `> *[Clipped: the first ${end} of ${text.length} characters are shown.]*`;
+  }
+  const lines = shown.split(/\r\n|\r|\n/).map((line) => (line === "" ? ">" : `> ${line}`));
+  if (marker) lines.push(marker);
+  return lines.join("\n");
+}
+
+/** A list item whose later lines stay inside the item. */
+function listItem(label: string, text: string): string {
+  const [first = "", ...rest] = text.trim().split(/\r\n|\r|\n/);
+  return [
+    `- ${label ? `${label}: ` : ""}${first}`,
+    ...rest.map((line) => (line.trim() === "" ? "" : `  ${line}`)),
+  ].join("\n");
+}
+
+/** Reviewer or model prose that must stay on one line: a heading, a table cell, a fact. */
+function inline(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+function cell(text: string): string {
+  return inline(text).replaceAll("|", "\\|");
+}
+
+function codeSpan(text: string): string {
+  const longestRun = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = "`".repeat(longestRun + 1);
+  const pad = text.startsWith("`") || text.endsWith("`") ? " " : "";
+  return `${fence}${pad}${text}${pad}${fence}`;
+}
+
+function refs(numbers: number[]): string {
+  return numbers.map((n) => `#${n}`).join(", ");
+}
+
+function counted(count: number, noun: string, singular: string, plural = singular): string {
+  if (count === 0) return "";
+  return count === 1 ? `1 ${noun} ${singular}` : `${count} ${noun}s ${plural}`;
+}
+
+function listOf(parts: string[]): string {
+  if (parts.length <= 1) return parts.join("");
+  return `${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}`;
+}
+
+function isHighSurrogate(code: number): boolean {
+  return code >= 0xd800 && code <= 0xdbff;
+}
+
+/** No trailing spaces on any line, and exactly one newline at the end. */
+function finish(text: string): string {
+  return `${text
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+$/, ""))
+    .join("\n")
+    .replace(/\n+$/, "")}\n`;
+}
