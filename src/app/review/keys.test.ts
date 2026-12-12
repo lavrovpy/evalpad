@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+
+import { commandFor } from "./keys";
+
+const press = (key: string, mods: { shift?: boolean; meta?: boolean; ctrl?: boolean; alt?: boolean } = {}) =>
+  commandFor({
+    key,
+    shiftKey: mods.shift ?? false,
+    metaKey: mods.meta ?? false,
+    ctrlKey: mods.ctrl ?? false,
+    altKey: mods.alt ?? false,
+  });
+
+describe("commandFor", () => {
+  it("maps each plain key of the table to its command", () => {
+    expect(press("g")).toEqual({ type: "good" });
+    expect(press("b")).toEqual({ type: "bad" });
+    expect(press("s")).toEqual({ type: "notSure" });
+    expect(press("t")).toEqual({ type: "newTag" });
+    expect(press("n")).toEqual({ type: "note" });
+    expect(press("c")).toEqual({ type: "comment" });
+    expect(press("j")).toEqual({ type: "next" });
+    expect(press("ArrowRight")).toEqual({ type: "next" });
+    expect(press("k")).toEqual({ type: "prev" });
+    expect(press("ArrowLeft")).toEqual({ type: "prev" });
+    expect(press("z")).toEqual({ type: "undo" });
+    expect(press("/")).toEqual({ type: "search" });
+    expect(press("e")).toEqual({ type: "export" });
+  });
+
+  it("maps 1 to 9 to the tag in that place, counting from zero", () => {
+    expect(press("1")).toEqual({ type: "tag", index: 0 });
+    expect(press("9")).toEqual({ type: "tag", index: 8 });
+    expect(press("0")).toBeNull();
+  });
+
+  it("takes ? however the keyboard layout produces it", () => {
+    expect(press("?", { shift: true })).toEqual({ type: "guide" });
+    expect(press("?")).toEqual({ type: "guide" });
+  });
+
+  it("redoes with Shift+Z and with Cmd or Ctrl plus Shift+Z, and undoes with Cmd or Ctrl+Z", () => {
+    expect(press("Z", { shift: true })).toEqual({ type: "redo" });
+    expect(press("z", { meta: true })).toEqual({ type: "undo" });
+    expect(press("z", { ctrl: true })).toEqual({ type: "undo" });
+    expect(press("z", { meta: true, shift: true })).toEqual({ type: "redo" });
+    expect(press("Z", { ctrl: true, shift: true })).toEqual({ type: "redo" });
+  });
+
+  it("ignores a letter key held with Shift, Alt, Cmd or Ctrl, so the browser's own shortcuts keep working", () => {
+    expect(press("G", { shift: true })).toBeNull();
+    expect(press("g", { meta: true })).toBeNull();
+    expect(press("c", { ctrl: true })).toBeNull();
+    expect(press("b", { alt: true })).toBeNull();
+    expect(press("ArrowRight", { shift: true })).toBeNull();
+    expect(press("z", { alt: true })).toBeNull();
+  });
+
+  it("reads a capital letter typed with Caps Lock on as the plain key", () => {
+    expect(press("G")).toEqual({ type: "good" });
+  });
+
+  it("ignores keys that are not in the table", () => {
+    expect(press("x")).toBeNull();
+    expect(press("Enter")).toBeNull();
+    expect(press(" ")).toBeNull();
+  });
+});
