@@ -211,6 +211,7 @@ describe("buildEvidence", () => {
       note: "Say returns are accepted for 30 days.",
       conversationTitle: "Returns and parts",
       system: "You answer for Larkspur Cycles.",
+      earlier: [{ prompt: TUBE_PROMPT, response: TUBE_RESPONSE }],
       comments: [
         { field: "prompt", quote: "40 days ago", body: "Past the window." },
         {
@@ -223,6 +224,50 @@ describe("buildEvidence", () => {
         { field: "response", quote: "Just bring the receipt", body: "Fine, but too casual." },
       ],
     });
+  });
+
+  it("gives a later turn the exchanges before it in its conversation, oldest first, and a first turn none", () => {
+    const s = session({
+      items: [
+        item(1, "Do you sell gravel bikes?", "Yes, the Fernway Trail.", "conv-a"),
+        item(2, HOURS_PROMPT, HOURS_RESPONSE, "conv-b"),
+        item(3, "Does it take 45 mm tyres?", "Yes, up to 50 mm.", "conv-a"),
+        item(4, "And mudguards?", "Yes, it has mounts for them.", "conv-a"),
+        item(5, "Do you fix e-bikes?", "Yes, our workshop services e-bikes from all brands."),
+      ],
+      reviews: {
+        "item-1": good({ note: "Names the model." }),
+        "item-2": bad([]),
+        "item-3": good({ note: "Right clearance." }),
+        "item-4": bad([]),
+        "item-5": bad([]),
+      },
+    });
+
+    const evidence = buildEvidence(s);
+    const [hours, mudguards, ebikes] = evidence.bad;
+    const [gravel, tyres] = evidence.goodWithNotes;
+
+    // Only the prompt and the response of each turn: no id, number or verdict.
+    expect(mudguards?.earlier).toEqual([
+      { prompt: "Do you sell gravel bikes?", response: "Yes, the Fernway Trail." },
+      { prompt: "Does it take 45 mm tyres?", response: "Yes, up to 50 mm." },
+    ]);
+    expect(tyres?.earlier).toEqual([{ prompt: "Do you sell gravel bikes?", response: "Yes, the Fernway Trail." }]);
+    // #1 opens its conversation, #2 is alone in its own, #5 has none.
+    for (const first of [gravel, hours, ebikes]) expect(first).not.toHaveProperty("earlier");
+  });
+
+  it("orders the earlier turns by the turn the source gave, as the review screen does", () => {
+    const s = session({
+      items: [
+        { ...item(1, "And on Saturday?", "From 9 to 17.", "conv-a"), turn: 1 },
+        { ...item(2, HOURS_PROMPT, HOURS_RESPONSE, "conv-a"), turn: 0 },
+      ],
+      reviews: { "item-1": bad([]) },
+    });
+
+    expect(buildEvidence(s).bad[0]?.earlier).toEqual([{ prompt: HOURS_PROMPT, response: HOURS_RESPONSE }]);
   });
 
   it("marks a comment orphaned when the text at its offsets is no longer its quote", () => {
@@ -312,6 +357,22 @@ describe("evidenceHash", () => {
     later.state.cursor = "item-4";
 
     expect(evidenceHash(buildEvidence(later))).toBe(evidenceHash(buildEvidence(shopSession())));
+  });
+
+  it("is the same with and without the earlier turns, which the model that writes instructions is not sent", () => {
+    const evidence = buildEvidence(shopSession());
+    const withTurns = {
+      ...evidence,
+      bad: evidence.bad.map((b) => ({ ...b, earlier: [{ prompt: TUBE_PROMPT, response: TUBE_RESPONSE }] })),
+    };
+    const withoutTurns = { ...evidence, bad: evidence.bad.map(({ earlier: _earlier, ...rest }) => rest) };
+
+    expect(evidenceHash(withTurns)).toBe(evidenceHash(withoutTurns));
+  });
+
+  it("keeps the hash a review had before the export carried earlier turns, so instructions saved then stay fresh", () => {
+    // #2 of the shop session is the second turn of its conversation.
+    expect(evidenceHash(buildEvidence(shopSession()))).toBe("18fi335zufp");
   });
 
   it("changes when a verdict, a tag, a fix, a comment or a note of a bad item changes", () => {

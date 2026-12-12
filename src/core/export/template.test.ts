@@ -6,6 +6,7 @@ import {
   EBIKES,
   HOURS,
   onResponse,
+  PUSHBACK,
   RETURNS,
   shopEvidence,
 } from "../../../tests/fixtures/export/shop";
@@ -135,6 +136,16 @@ describe("templateEvalCases", () => {
       system: "You answer customer questions for Larkspur Cycles.",
     });
     expect(cases[1]).not.toHaveProperty("system");
+  });
+
+  it("carries the turns that come before the input, so a later turn of a chat can be replayed", () => {
+    const cases = templateEvalCases(evidenceWith([RETURNS, PUSHBACK]));
+
+    expect(cases.map((c) => [c.fromItem, c.input, c.earlier])).toEqual([
+      [2, RETURNS.prompt, undefined],
+      [3, PUSHBACK.prompt, [{ prompt: RETURNS.prompt, response: RETURNS.response }]],
+    ]);
+    expect(cases[0]).not.toHaveProperty("earlier");
   });
 
   it("states the reviewer's note as the intent", () => {

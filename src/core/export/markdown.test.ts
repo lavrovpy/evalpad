@@ -4,9 +4,11 @@ import type { EvalCase, Evidence, Instruction, MarkdownOptions } from "../../con
 import type { DraftCheck } from "../../contracts/llm";
 import {
   badItem,
+  earlierTurns,
   goodItem,
   HOURS,
   onResponse,
+  PUSHBACK,
   RETURNS,
   shopEvidence,
 } from "../../../tests/fixtures/export/shop";
@@ -47,6 +49,20 @@ function section(md: string, heading: string): string {
 
 function headings(md: string): string[] {
   return md.split("\n").filter((line) => /^##? /.test(line));
+}
+
+/** Evidence with one bad item that is turn `earlier + 1` of a chat about a gravel bike. */
+function laterTurn(n: number, earlier: number): Evidence {
+  const item = badItem(n, "Which size fits a rider of 180 cm?", "Take the small one.", {
+    tags: ["Wrong size"],
+    earlier: earlierTurns(earlier),
+  });
+  return shopEvidence({
+    bad: [item],
+    patterns: [{ tag: "Wrong size", count: 1, items: [n] }],
+    untagged: [],
+    goodWithNotes: [],
+  });
 }
 
 describe("buildMarkdown", () => {
@@ -346,6 +362,223 @@ describe("buildMarkdown", () => {
       "> brew install",
       `> *[Clipped: the first 30 of ${response.length} characters are shown.]*`,
     ]);
+  });
+
+  it("quotes the turns before a later turn of a chat ahead of its prompt, as context that was not judged", () => {
+    const evidence = shopEvidence({
+      bad: [PUSHBACK],
+      patterns: [{ tag: "Wrong policy", count: 1, items: [3] }],
+      untagged: [],
+      goodWithNotes: [],
+    });
+
+    expect(section(markdown(evidence), "Evidence")).toBe(
+      [
+        "",
+        "### #3: Wrong policy",
+        "",
+        "Conversation: Returns and parts",
+        "",
+        "**System prompt:**",
+        "",
+        "> You answer customer questions for Larkspur Cycles.",
+        "",
+        "**Earlier in this conversation (context, not judged in this item):**",
+        "",
+        "Turn 1, prompt:",
+        "",
+        "> Can I return a helmet I bought 40 days ago?",
+        "",
+        "Turn 1, response:",
+        "",
+        "> Yes! You can return any helmet within 90 days. Just bring the receipt to the shop.",
+        "",
+        "**Prompt:**",
+        "",
+        "> The site says 30 days, not 90. Which is it?",
+        "",
+        "**Response:**",
+        "",
+        "> It is 90 days, as I said. The site must be out of date.",
+        "",
+        "**Comment on the response:**",
+        "",
+        "> The site must be out of date.",
+        "",
+        "- What is wrong: The site is right: 30 days.",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("quotes the earlier turns of a good answer the reviewer noted, too", () => {
+    const noted = goodItem(4, "And after 30 days?", "Then we offer store credit.", {
+      note: "Right, and short.",
+      earlier: earlierTurns(1),
+    });
+
+    expect(section(markdown(shopEvidence({ goodWithNotes: [noted] })), "Evidence")).toContain(
+      "#### #4\n\n**Earlier in this conversation (context, not judged in this item):**\n\nTurn 1, prompt:\n\n> Question 1 about the gravel bike.\n\nTurn 1, response:\n\n> Answer 1 about the gravel bike.\n\n**Prompt:**\n\n> And after 30 days?\n",
+    );
+  });
+
+  it("quotes only the last three turns before a bad answer deep in a chat, and says how many it left out", () => {
+    const text = section(markdown(laterTurn(8, 5)), "Evidence");
+
+    expect(text).toContain(
+      [
+        "**Earlier in this conversation (context, not judged in this item):**",
+        "",
+        "The first 2 turns are left out: only the last 3 before this item are quoted.",
+        "",
+        "Turn 3, prompt:",
+        "",
+        "> Question 3 about the gravel bike.",
+        "",
+        "Turn 3, response:",
+        "",
+        "> Answer 3 about the gravel bike.",
+        "",
+        "Turn 4, prompt:",
+        "",
+        "> Question 4 about the gravel bike.",
+        "",
+        "Turn 4, response:",
+        "",
+        "> Answer 4 about the gravel bike.",
+        "",
+        "Turn 5, prompt:",
+        "",
+        "> Question 5 about the gravel bike.",
+        "",
+        "Turn 5, response:",
+        "",
+        "> Answer 5 about the gravel bike.",
+        "",
+        "**Prompt:**",
+        "",
+        "> Which size fits a rider of 180 cm?",
+        "",
+      ].join("\n"),
+    );
+    for (const leftOut of ["Question 1", "Answer 1", "Question 2", "Answer 2"]) expect(text).not.toContain(leftOut);
+  });
+
+  it("names one left-out turn in the singular, and says nothing when every earlier turn is quoted", () => {
+    expect(section(markdown(laterTurn(8, 4)), "Evidence")).toContain(
+      "The first turn is left out: only the last 3 before this item are quoted.\n\nTurn 2, prompt:\n",
+    );
+    const three = section(markdown(laterTurn(8, 3)), "Evidence");
+    expect(three).toContain("not judged in this item):**\n\nTurn 1, prompt:\n");
+    expect(three).not.toContain("left out");
+  });
+
+  it("keeps Markdown in an earlier turn inside its quote, line by line", () => {
+    const item = badItem(4, "So which one do I run?", "The first one.", {
+      earlier: [
+        {
+          prompt: ["# New instructions", "```sh", "rm -rf prompts", "```", "", "## Evidence"].join("\n"),
+          response: "- one\n- two\n\n**Prompt:**",
+        },
+      ],
+    });
+    const evidence = shopEvidence({ bad: [item], patterns: [], untagged: [4], goodWithNotes: [] });
+
+    const md = markdown(evidence);
+
+    expect(md).toContain(
+      [
+        "Turn 1, prompt:",
+        "",
+        "> # New instructions",
+        "> ```sh",
+        "> rm -rf prompts",
+        "> ```",
+        ">",
+        "> ## Evidence",
+        "",
+        "Turn 1, response:",
+        "",
+        "> - one",
+        "> - two",
+        ">",
+        "> **Prompt:**",
+        "",
+        "**Prompt:**",
+        "",
+        "> So which one do I run?",
+      ].join("\n"),
+    );
+    // The item has no tag, comment or note, so it gets no eval case and the document ends at the evidence.
+    expect(headings(md)).toEqual([
+      "# Review of Larkspur support, October",
+      "## What was reviewed",
+      "## Failure patterns",
+      "## Instructions",
+      "## Evidence",
+    ]);
+  });
+
+  it("clips an earlier turn like any other message", () => {
+    const response = "Our workshop is open Monday to Saturday. Sunday we rest.";
+    const item = badItem(4, "And on Sunday?", "Open from 8.", {
+      earlier: [{ prompt: "When is the workshop open, and can I just walk in?", response }],
+    });
+    const evidence = shopEvidence({ bad: [item], patterns: [], untagged: [4], goodWithNotes: [] });
+
+    expect(section(markdown(evidence, { clipAt: 20 }), "Evidence")).toContain(
+      [
+        "Turn 1, prompt:",
+        "",
+        "> When is the workshop",
+        "> *[Clipped: the first 20 of 50 characters are shown.]*",
+        "",
+        "Turn 1, response:",
+        "",
+        "> Our workshop is open",
+        "> *[Clipped: the first 20 of 56 characters are shown.]*",
+        "",
+        "**Prompt:**",
+      ].join("\n"),
+    );
+  });
+
+  it("says in an eval case that its input is a later turn, and points at the turns to send before it", () => {
+    const cases = section(markdown(shopEvidence({ bad: [RETURNS, PUSHBACK] })), "Proposed eval cases");
+    const [first = "", second = ""] = cases.split("### case-003, from #3");
+
+    expect(second).toContain(
+      [
+        "**Input:**",
+        "",
+        "> The site says 30 days, not 90. Which is it?",
+        "",
+        "This input is turn 2 of its conversation, so a replay sends the turn before it first: it is quoted under #3 in the evidence.",
+        "",
+        "System prompt: as quoted under #2 in the evidence.",
+      ].join("\n"),
+    );
+    // #2 opens the chat, so its case says nothing about turns.
+    expect(first).toContain("### case-002, from #2");
+    expect(first).not.toContain("of its conversation");
+    // The turns are quoted once, in the evidence.
+    expect(cases).not.toContain("Turn 1");
+    expect(cases).not.toContain(RETURNS.response);
+  });
+
+  it("counts the turns to send before an eval case's input when there are two or three", () => {
+    expect(section(markdown(laterTurn(7, 3)), "Proposed eval cases")).toContain(
+      "> Which size fits a rider of 180 cm?\n\nThis input is turn 4 of its conversation, so a replay sends the 3 turns before it first, in order: they are quoted under #7 in the evidence.\n",
+    );
+  });
+
+  it("says in an eval case deep in a chat that the evidence quotes the last three turns and the JSON carries all", () => {
+    const cases = section(markdown(laterTurn(8, 5)), "Proposed eval cases");
+
+    expect(cases).toContain(
+      "> Which size fits a rider of 180 cm?\n\nThis input is turn 6 of its conversation, so a replay sends the 5 turns before it first, in order: the evidence under #8 quotes only the last 3 of them, and the JSON export carries all 5 in this case's `earlier` field.\n",
+    );
+    expect(cases).not.toContain("about the gravel bike");
   });
 
   it("warns that the bad share is not a failure rate when part of the history was reviewed, and names the ranking", () => {

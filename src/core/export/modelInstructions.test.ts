@@ -8,6 +8,7 @@ import {
   goodItem,
   HOURS,
   onResponse,
+  PUSHBACK,
   RETURNS,
   shopEvidence,
 } from "../../../tests/fixtures/export/shop";
@@ -152,6 +153,22 @@ describe("checkDraft", () => {
       forbiddenStrings: ["within 90 days"],
       origin: "model",
     });
+  });
+
+  it("carries the turns that come before the input, from the evidence, in a model's case and in the reviewer's", () => {
+    const evidence = shopEvidence({ bad: [RETURNS, PUSHBACK, HOURS] });
+    const earlier = [{ prompt: RETURNS.prompt, response: RETURNS.response }];
+
+    const fromModel = checkDraft(draft({ evalCases: [evalCase(2), evalCase(3)] }), evidence).evalCases;
+    const fromReviewer = checkDraft(draft(), evidence).evalCases;
+
+    expect(fromModel.map((c) => [c.fromItem, c.origin, c.earlier])).toEqual([
+      [2, "model", undefined],
+      [3, "model", earlier],
+      [5, "reviewer", undefined],
+    ]);
+    expect(fromReviewer.find((c) => c.fromItem === 3)).toMatchObject({ origin: "reviewer", earlier });
+    expect(fromModel[0]).not.toHaveProperty("earlier");
   });
 
   it("keeps the reviewer's own case for every bad item the model wrote no case for", () => {
@@ -423,6 +440,44 @@ describe("writeInstructions", () => {
     ]);
     expect(requests[0]?.user).not.toContain("4111");
     expect(requests[0]?.user).not.toContain("call 0800 123 456");
+  });
+
+  it("does not send the turns before a bad item: the button promises the bad items with the reviewer's labels and comments", async () => {
+    // #3 is the second turn of a chat. The turn before it is not a bad item of this review.
+    const evidence = shopEvidence({
+      bad: [PUSHBACK],
+      patterns: [{ tag: "Wrong policy", count: 1, items: [3] }],
+      untagged: [],
+      goodWithNotes: [],
+    });
+    const { client, requests } = scriptedClient({ instructions: [], eval_cases: [] });
+
+    await writeInstructions(evidence, client, { now: NOW });
+
+    const [sent] = payloadOf(requests[0]).bad_items as Record<string, unknown>[];
+    expect(Object.keys(sent ?? {})).toEqual(["n", "tags", "prompt", "response", "note", "comments"]);
+    expect(requests[0]?.user).toContain(PUSHBACK.prompt);
+    expect(requests[0]?.user).not.toContain(RETURNS.prompt);
+    expect(requests[0]?.user).not.toContain(RETURNS.response);
+  });
+
+  it("saves the cases without the earlier turns: chat text is not written again with every label", async () => {
+    const evidence = shopEvidence({ bad: [RETURNS, PUSHBACK, HOURS] });
+    const reply = {
+      instructions: [],
+      eval_cases: [{ item: 3, intent: "Give the real window.", must: [], must_not: [], forbidden_strings: [] }],
+    };
+    const { client } = scriptedClient(reply);
+
+    const written = await writeInstructions(evidence, client, { now: NOW });
+
+    expect(written.evalCases.map((c) => [c.fromItem, c.origin])).toEqual([
+      [2, "reviewer"],
+      [3, "model"],
+      [5, "reviewer"],
+    ]);
+    for (const saved of written.evalCases) expect(saved).not.toHaveProperty("earlier");
+    expect(JSON.stringify(written)).not.toContain(RETURNS.response);
   });
 
   it("sends at most five good items, for contrast", async () => {

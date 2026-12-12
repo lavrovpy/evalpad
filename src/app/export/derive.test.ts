@@ -205,6 +205,45 @@ describe("what the exports carry", () => {
     expect(content.written).toEqual({ model: "test-model", check: drafted.check });
   });
 
+  it("gives a model's saved cases the turns before their input, which are not saved with them", () => {
+    // #1 and #2 as two turns of one chat. The saved case for #2 holds no earlier turn, as one
+    // written before the export carried them.
+    const chat: Session = {
+      ...session,
+      corpus: {
+        ...session.corpus,
+        items: items.map((item) => (item.n <= 2 ? { ...item, conversationId: "chat-1" } : item)),
+      },
+    };
+    const evidence = buildEvidence(chat);
+    const saved: ModelInstructions = {
+      model: "test-model",
+      writtenAt: AT,
+      instructions: [],
+      evalCases: [1, 2].map((n) => ({
+        id: `case-00${n}`,
+        fromItem: n,
+        tags: ["Too eager"],
+        input: items[n - 1]?.prompt ?? "",
+        intent: "Answer calmly.",
+        must: [],
+        mustNot: [],
+        forbiddenStrings: [],
+        origin: "model" as const,
+      })),
+      check: drafted.check,
+      evidenceHash: evidenceHash(evidence),
+    };
+
+    const content = exportContent({ evidence, model: saved, source: "model", stale: false });
+
+    expect(content.evalCases.map((c) => [c.fromItem, c.intent, c.earlier])).toEqual([
+      [1, "Answer calmly.", undefined],
+      [2, "Answer calmly.", [{ prompt: "Can I return a helmet after 40 days?", response: "Yes, within 90 days." }]],
+    ]);
+    expect(content.evalCases[0]).not.toHaveProperty("earlier");
+  });
+
   it("uses the reviewer's words when that source is picked", () => {
     const content = exportContent({ evidence: after, model: written, source: "reviewer", stale: true });
 

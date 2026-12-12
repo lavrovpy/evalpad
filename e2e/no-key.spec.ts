@@ -93,6 +93,30 @@ test("the one-minute path: sample, keys, a comment, the export", async ({ page }
   expect(first?.comments).toEqual([expect.objectContaining({ quote: key.quote, body: key.comment })]);
 });
 
+test("a bad answer in the middle of a chat is exported with the turn before it", async ({ page }) => {
+  await openSample(page);
+  const prompt = page.getByRole("region", { name: "Prompt" });
+  const firstPrompt = await prompt.innerText();
+
+  // #2 is the second turn of the first conversation.
+  await page.keyboard.press("j");
+  await expect(openItemHeading(page)).toHaveText("#2");
+  const secondPrompt = await prompt.innerText();
+  await page.keyboard.press("b");
+  await addTag(page, "late correction");
+
+  await page.getByRole("link", { name: "export", exact: true }).click();
+  const preview = exportPreview(page);
+  await expect(preview).toContainText("### #2: late correction");
+
+  const evidence = (await previewText(page)).split("\n## Evidence\n")[1]?.split("\n## ")[0] ?? "";
+  expect(evidence).toContain(`Turn 1, prompt:\n\n> ${firstPrompt}\n`);
+  expect(evidence.indexOf(`> ${firstPrompt}\n`)).toBeLessThan(evidence.indexOf(`**Prompt:**\n\n> ${secondPrompt}\n`));
+  await expect(preview).toContainText(
+    "This input is turn 2 of its conversation, so a replay sends the turn before it first: it is quoted under #2 in the evidence.",
+  );
+});
+
 test("labels, comments, the cursor and undo survive a reload", async ({ page }) => {
   const key = answerFor(1);
   await openSample(page);

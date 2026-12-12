@@ -1,7 +1,7 @@
 // Invented evidence for the export tests: a support assistant for Larkspur Cycles, a bike
 // shop that does not exist. Every prompt, response and comment here is made up.
 
-import type { Evidence, EvidenceComment, EvidenceItem } from "../../../src/contracts/export";
+import type { EarlierTurn, Evidence, EvidenceComment, EvidenceItem } from "../../../src/contracts/export";
 
 export function badItem(
   n: number,
@@ -43,6 +43,28 @@ export const RETURNS = badItem(
     system: "You answer customer questions for Larkspur Cycles.",
   },
 );
+
+/** The second turn of a chat: the customer pushes back on the answer in RETURNS, the turn before it. */
+export const PUSHBACK = badItem(
+  3,
+  "The site says 30 days, not 90. Which is it?",
+  "It is 90 days, as I said. The site must be out of date.",
+  {
+    tags: ["Wrong policy"],
+    comments: [onResponse("The site must be out of date.", "The site is right: 30 days.")],
+    conversationTitle: "Returns and parts",
+    system: RETURNS.system,
+    earlier: [{ prompt: RETURNS.prompt, response: RETURNS.response }],
+  },
+);
+
+/** `count` invented exchanges, numbered from 1, as the turns before a later one. */
+export function earlierTurns(count: number): EarlierTurn[] {
+  return Array.from({ length: count }, (_, i) => ({
+    prompt: `Question ${i + 1} about the gravel bike.`,
+    response: `Answer ${i + 1} about the gravel bike.`,
+  }));
+}
 
 export const HOURS = badItem(5, "Are you open on Sunday?", "We are open every day from 8 to 20.", {
   tags: ["Made-up hours", "Wrong policy"],
