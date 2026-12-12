@@ -160,6 +160,31 @@ describe("buildBundle", () => {
     expect(bundle.evalCases).toEqual(evalCases);
   });
 
+  it("carries every turn before an eval case's input, whole, however many there are", () => {
+    // All six questions as one chat; the last is turn 6. The Markdown quotes three turns and clips at 700.
+    const long = `${"The 7:10 to Harwick calls at every station on the coast line. ".repeat(20)}End.`;
+    const session = railSession({ f6: { verdict: "bad", tags: [], comments: [], note: "Say the café is closed.", reviewedAt: AT } });
+    session.corpus.items = ITEMS.map((item) => ({
+      ...item,
+      conversationId: "trip",
+      ...(item.n === 1 ? { response: long } : {}),
+    }));
+
+    const bundle = bundleOf(session);
+
+    expect(long.length).toBeGreaterThan(700);
+    expect(bundle.version).toBe(1);
+    expect(bundle.evalCases).toHaveLength(1);
+    expect(bundle.evalCases[0]).toMatchObject({ fromItem: 6, input: "Is the café open?" });
+    expect(bundle.evalCases[0]?.earlier).toEqual([
+      { prompt: "Is the 7:10 to Harwick on time?", response: long },
+      { prompt: "Can I bring a bike?", response: BIKES },
+      { prompt: "Where do I buy a ticket?", response: "At the machine or in the app." },
+      { prompt: "Is there wifi?", response: "Yes, on all trains." },
+      { prompt: "Do you sell day passes?", response: "Yes, for 18 pounds." },
+    ]);
+  });
+
   it("flags instructions a model wrote before the labels changed, and only those", () => {
     const session = railSession(REVIEWS);
     const evidence = buildEvidence(session);
