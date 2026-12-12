@@ -1,0 +1,67 @@
+Lumen Assistant
+New chat    Search chats    Library
+Today · Standup notes
+
+Mira Okafor · 09:14
+I'm moving my team's standup from 9:30 to 10:00. Can you draft a two-line message for the channel?
+Edit
+
+Lumen
+Here's a draft:
+"Heads up: from Monday, standup moves to 10:00 (same room, same link).
+If 10:00 clashes with anything recurring, tell me by Friday."
+Copy    Share    👍 👎
+
+09:16
+make it less formal, it's a small team
+Edit
+
+Lumen
+Sure:
+"Standup's moving to 10:00 from Monday 🎉 Same link.
+Shout if that breaks anything for you."
+Copy    Share    👍 👎
+Regenerate
+
+Mira Okafor · 09:21
+What’s the difference between a standup and a status meeting? One sentence.
+Edit
+
+Lumen
+A standup is a short daily sync where each person says what they're blocked on; a status meeting reports progress upward to someone outside the work.
+Copy    Share    👍 👎
+
+Mira Okafor · 09:24
+in bash, how do I list files changed in the last day?
+Edit
+
+Lumen
+Use find with -mtime:
+
+bash
+Copy code
+find . -type f -mtime -1
+
+-mtime -1 matches files modified less than 24 hours ago. Add -not -path './.git/*' to skip the git folder.
+Copy    Share    👍 👎
+
+you · 09:30
+Count the weekdays between 3 March and 14 March 2025, both included.
+Edit
+
+Lumen
+Thinking…
+From Monday 3 March to Friday 14 March 2025 there are two full working weeks, so 10 weekdays.
+Copy    Share    👍 👎
+2 / 2
+
+09:33 — ok last one. translate "the build is green again" into Ukrainian, casual
+Edit
+
+Lumen
+«Збірка знову зелена» — or, more casually, «білд знову зелений».
+Copy    Share    👍 👎
+
+Lumen can make mistakes. Check important info.
+Ask anything
++    Tools    🎤
