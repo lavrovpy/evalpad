@@ -302,109 +302,113 @@
   --ring-color-ember: rgba(255,122,46,0.28);
 }
 
-/* ============================================================
-   Base element defaults (applied with or without Tailwind).
-   ============================================================ */
-html, body {
-  background: var(--color-bg);
-  color: var(--color-fg);
-  font-family: var(--font-ui);
-  font-size: var(--text-base);
-  line-height: var(--leading-normal);
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-}
+/* Element defaults sit in the base layer so that a utility class on an element
+   (text-sm on a p, text-lg on an h2) wins over them. */
+@layer base {
+  /* ============================================================
+     Base element defaults (applied with or without Tailwind).
+     ============================================================ */
+  html, body {
+    background: var(--color-bg);
+    color: var(--color-fg);
+    font-family: var(--font-ui);
+    font-size: var(--text-base);
+    line-height: var(--leading-normal);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
 
-h1, .h1 {
-  font-family: var(--font-display);
-  font-weight: 400;
-  font-size: var(--text-5xl);
-  line-height: var(--leading-tight);
-  letter-spacing: var(--tracking-tight);
-  color: var(--color-fg);
-}
-h2, .h2 {
-  font-family: var(--font-display);
-  font-weight: 400;
-  font-size: var(--text-3xl);
-  line-height: var(--leading-snug);
-  letter-spacing: var(--tracking-tight);
-}
-h3, .h3 {
-  font-family: var(--font-ui);
-  font-weight: 600;
-  font-size: var(--text-xl);
-  line-height: var(--leading-snug);
-  letter-spacing: -0.01em;
-}
-h4, .h4 {
-  font-family: var(--font-ui);
-  font-weight: 600;
-  font-size: var(--text-lg);
-  line-height: var(--leading-snug);
-}
-.eyebrow, .label {
-  font-family: var(--font-ui);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-label);
-  color: var(--color-fg-3);
-  font-variant-numeric: tabular-nums;
-}
-p, .body {
-  font-family: var(--font-ui);
-  font-size: var(--text-base);
-  line-height: var(--leading-relaxed);
-  color: var(--color-fg-2);
-  text-wrap: pretty;
-}
-.prose {
-  font-family: var(--font-body);
-  font-size: 18px;
-  line-height: 1.7;
-  color: var(--color-fg);
-}
-code, .code, kbd {
-  font-family: var(--font-mono);
-  font-size: 0.92em;
-  background: var(--color-bg-muted);
-  padding: 2px 6px;
-  border-radius: var(--radius-sm);
-  color: var(--color-fg);
-}
-.numeral {
-  font-family: var(--font-numeral);
-  font-weight: 500;
-  font-feature-settings: "lnum" 1, "tnum" 1, "zero" 1;
-  letter-spacing: -0.01em;
-}
+  h1, .h1 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: var(--text-5xl);
+    line-height: var(--leading-tight);
+    letter-spacing: var(--tracking-tight);
+    color: var(--color-fg);
+  }
+  h2, .h2 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: var(--text-3xl);
+    line-height: var(--leading-snug);
+    letter-spacing: var(--tracking-tight);
+  }
+  h3, .h3 {
+    font-family: var(--font-ui);
+    font-weight: 600;
+    font-size: var(--text-xl);
+    line-height: var(--leading-snug);
+    letter-spacing: -0.01em;
+  }
+  h4, .h4 {
+    font-family: var(--font-ui);
+    font-weight: 600;
+    font-size: var(--text-lg);
+    line-height: var(--leading-snug);
+  }
+  .eyebrow, .label {
+    font-family: var(--font-ui);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-label);
+    color: var(--color-fg-3);
+    font-variant-numeric: tabular-nums;
+  }
+  p, .body {
+    font-family: var(--font-ui);
+    font-size: var(--text-base);
+    line-height: var(--leading-relaxed);
+    color: var(--color-fg-2);
+    text-wrap: pretty;
+  }
+  .prose {
+    font-family: var(--font-body);
+    font-size: 18px;
+    line-height: 1.7;
+    color: var(--color-fg);
+  }
+  code, .code, kbd {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+    background: var(--color-bg-muted);
+    padding: 2px 6px;
+    border-radius: var(--radius-sm);
+    color: var(--color-fg);
+  }
+  .numeral {
+    font-family: var(--font-numeral);
+    font-weight: 500;
+    font-feature-settings: "lnum" 1, "tnum" 1, "zero" 1;
+    letter-spacing: -0.01em;
+  }
 
-/* ============================================================
-   Focus -- ONE rule for the whole system.
-   Paired with :focus-visible so mouse clicks don't flash the ring.
-   Meets WCAG 2.2: >=2px thickness, >=3:1 contrast via the bg halo.
-   ============================================================ */
-*:focus { outline: none; }
-*:focus-visible {
-  outline: var(--focus-ring-width) solid var(--focus-ring-color);
-  outline-offset: var(--focus-ring-offset);
-  /* Outline follows the element's corners. For buttons this means the
-     ring curves with the 6px radius; for inputs/cards it adapts too. */
-  border-radius: inherit;
-  transition: none !important;   /* focus snaps on/off -- never animates */
-}
-/* Opt-in helper: for elements where `border-radius: inherit` doesn't
-   apply (e.g. the outline needs an explicit radius slightly larger
-   than the element's own, to account for the offset). */
-.ring-rounded:focus-visible {
-  border-radius: calc(var(--radius, 6px) + var(--focus-ring-offset));
-}
+  /* ============================================================
+     Focus -- ONE rule for the whole system.
+     Paired with :focus-visible so mouse clicks don't flash the ring.
+     Meets WCAG 2.2: >=2px thickness, >=3:1 contrast via the bg halo.
+     ============================================================ */
+  *:focus { outline: none; }
+  *:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: var(--focus-ring-offset);
+    /* Outline follows the element's corners. For buttons this means the
+       ring curves with the 6px radius; for inputs/cards it adapts too. */
+    border-radius: inherit;
+    transition: none !important;   /* focus snaps on/off -- never animates */
+  }
+  /* Opt-in helper: for elements where `border-radius: inherit` doesn't
+     apply (e.g. the outline needs an explicit radius slightly larger
+     than the element's own, to account for the offset). */
+  .ring-rounded:focus-visible {
+    border-radius: calc(var(--radius, 6px) + var(--focus-ring-offset));
+  }
 
-/* Signature selection color */
-::selection {
-  background: var(--color-ember-300);
-  color: var(--color-stone-950);
+  /* Signature selection color */
+  ::selection {
+    background: var(--color-ember-300);
+    color: var(--color-stone-950);
+  }
 }
 
 /* ============================================================
