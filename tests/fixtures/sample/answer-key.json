@@ -1,0 +1,58 @@
+[
+  {
+    "n": 1,
+    "pattern": "wrong policy",
+    "quote": "our return window is 14 days from delivery",
+    "comment": "The returns window is 30 days from delivery, not 14, so the customer is wrongly told the helmet can't go back.",
+    "suggestion": "Yes, unused items in their original packaging can be returned within 30 days of delivery, so the helmet still qualifies."
+  },
+  {
+    "n": 5,
+    "pattern": "too long",
+    "quote": "Shipping costs are something many of our customers ask about, so you're definitely not alone.",
+    "comment": "Eight sentences of filler around one number; the system prompt allows three at most.",
+    "suggestion": "Shipping on a 25 euro order costs 4.90 euros; it's free on orders over 60 euros."
+  },
+  {
+    "n": 9,
+    "pattern": "wrong language",
+    "quote": "Shipping is free on orders over 60 euros.",
+    "comment": "The customer writes in German, and the reply switches to English.",
+    "suggestion": "Der Versand ist bei Bestellungen über 60 Euro kostenlos, darunter kostet er 4,90 Euro."
+  },
+  {
+    "n": 10,
+    "pattern": "missed question",
+    "quote": "Yes, the workshop is open on Saturdays from 9:00 to 18:00, so Saturday afternoon works fine.",
+    "comment": "Answers the workshop question and drops the second one, whether the rain jacket can still be returned.",
+    "suggestion": "Yes, the workshop is open Saturdays from 9:00 to 18:00, and you can still return the jacket: unused items can go back within 30 days of delivery."
+  },
+  {
+    "n": 14,
+    "pattern": "wrong language",
+    "quote": "Orders usually arrive within 3 to 5 working days",
+    "comment": "The customer writes in Spanish, and the reply is in English.",
+    "suggestion": "Normalmente tarda de 3 a 5 días laborables, pero no puedo prometer una fecha exacta."
+  },
+  {
+    "n": 18,
+    "pattern": "too long",
+    "quote": "our friendly team of mechanics is always happy to help riders like you",
+    "comment": "Six sentences of filler around the opening hours; the system prompt allows three at most.",
+    "suggestion": "Yes, bring it in: the workshop at 12 Ferry Lane, Lindmark, is open Tuesday to Saturday, 9:00 to 18:00."
+  },
+  {
+    "n": 21,
+    "pattern": "wrong policy",
+    "quote": "it will arrive by Thursday at the latest",
+    "comment": "Promises a delivery date, which the system prompt forbids; it should give the usual 3 to 5 working days.",
+    "suggestion": "Delivery usually takes 3 to 5 working days, so I can't promise it will be there by Friday."
+  },
+  {
+    "n": 23,
+    "pattern": "missed question",
+    "quote": "Yes, you can send the chain back within 30 days of delivery, as long as it's unused.",
+    "comment": "Answers the return question and ignores the second one, whether the workshop is open on Monday.",
+    "suggestion": "Yes, an unused chain can go back within 30 days of delivery. The workshop is closed on Mondays; it's open Tuesday to Saturday, 9:00 to 18:00."
+  }
+]
