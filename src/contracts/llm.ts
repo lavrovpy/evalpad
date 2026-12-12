@@ -109,7 +109,7 @@ export type MarkRefusalReason =
   | "out-of-order";
 
 export interface MarkRefusal {
-  /** Position of the item in the model's reply. */
+  /** Position of the item among all the marks the model returned, across every call. */
   index: number;
   field: "prompt" | "response";
   reason: MarkRefusalReason;

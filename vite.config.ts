@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { configDefaults } from "vitest/config";
 
-import { APP_NAME, APP_TAGLINE } from "./src/brand";
+import { APP_NAME, APP_TAGLINE } from "./src/brand.ts";
 
 // index.html cannot import a module, so the name and tagline are written into it here.
 const brandHtml = (): Plugin => ({

@@ -89,7 +89,7 @@ export const DEFAULT_VIEW: QueueView = { order: "imported", status: "all", tag: 
  * the item had none) and, when the step changed the tag list, the whole list.
  */
 export interface UndoEntry {
-  /** Shown in the toast: "Marked #12 bad". */
+  /** What the step did, as the reducer words it: "Marked bad". The UI adds the item number from `itemId`. */
   label: string;
   at: string;
   before: UndoPatch;

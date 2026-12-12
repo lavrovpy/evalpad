@@ -1,2 +1,436 @@
 @import "tailwindcss";
 @import "./tokens.css";
+
+@theme inline {
+  --color-good: var(--color-good);
+  --color-bad: var(--color-bad);
+  --color-good-soft: var(--color-good-soft);
+  --color-bad-soft: var(--color-bad-soft);
+}
+
+/* ------------------------------------------------------------------
+   App styles. Tokens come from tokens.css; this file holds the few
+   component classes the screens share. Layout uses Tailwind utilities
+   in the markup; anything with a look of its own gets a class here.
+   ------------------------------------------------------------------ */
+
+:root {
+  /* Verdict colours are status colours, not a second accent. */
+  --color-good: var(--color-success);
+  --color-bad: var(--color-danger);
+  --color-good-soft: color-mix(in srgb, var(--color-success) 10%, transparent);
+  --color-bad-soft: color-mix(in srgb, var(--color-danger) 9%, transparent);
+  --color-mark: color-mix(in srgb, var(--color-ember-400) 20%, transparent);
+  --color-mark-hot: color-mix(in srgb, var(--color-ember-400) 42%, transparent);
+  --topbar-h: 52px;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+}
+
+/* tokens.css sizes h1-h4 for editorial pages; the app sets its own sizes per screen. */
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+}
+
+p {
+  margin: 0;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+a {
+  color: inherit;
+}
+
+.link {
+  color: var(--color-ember-700);
+  text-decoration: underline;
+  text-decoration-color: var(--color-ember-300);
+  text-underline-offset: 3px;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+[data-theme="dark"] .link {
+  color: var(--color-ember-300);
+  text-decoration-color: var(--color-ember-700);
+}
+
+.link-quiet {
+  color: var(--color-fg-2);
+  text-decoration: underline;
+  text-decoration-color: var(--color-border-strong);
+  text-underline-offset: 3px;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+.link-quiet:hover {
+  color: var(--color-fg);
+}
+
+/* --- Type helpers -------------------------------------------------- */
+
+.title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+  color: var(--color-fg);
+}
+
+/* The short ember rule under a hero title. */
+.deco-underline::after {
+  content: "";
+  display: block;
+  width: 48px;
+  height: 3px;
+  margin-top: 14px;
+  border-radius: 1px;
+  background: var(--color-accent);
+}
+
+.muted {
+  color: var(--color-fg-3);
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+}
+
+/* --- Buttons ------------------------------------------------------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    background-color 120ms var(--ease-ab),
+    border-color 120ms var(--ease-ab),
+    color 120ms var(--ease-ab);
+}
+
+.btn svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.5;
+  flex: none;
+}
+
+.btn-primary {
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--color-accent-hover);
+}
+
+.btn-secondary {
+  background: var(--color-surface);
+  border-color: var(--color-border-strong);
+  color: var(--color-fg);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--color-bg-muted);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--color-fg-2);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--color-bg-muted);
+  color: var(--color-fg);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+}
+
+.btn-lg {
+  height: 40px;
+  padding: 0 16px;
+  font-size: var(--text-base);
+}
+
+.btn-sm {
+  height: 28px;
+  padding: 0 9px;
+  font-size: var(--text-xs);
+}
+
+.btn-icon {
+  width: 34px;
+  padding: 0;
+}
+
+.btn-sm.btn-icon {
+  width: 28px;
+}
+
+/* --- Keys ---------------------------------------------------------- */
+
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--color-border-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-fg-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.btn-primary .kbd {
+  border-color: color-mix(in srgb, var(--color-accent-fg) 45%, transparent);
+  background: transparent;
+  color: var(--color-accent-fg);
+}
+
+/* --- Surfaces ------------------------------------------------------ */
+
+.panel {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.rule {
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  margin: 0;
+}
+
+/* --- Fields -------------------------------------------------------- */
+
+.field {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-fg);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+
+.field::placeholder {
+  color: var(--color-fg-3);
+}
+
+textarea.field {
+  resize: vertical;
+}
+
+.field-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--color-fg-2);
+}
+
+.field-help {
+  margin-top: 6px;
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+  color: var(--color-fg-3);
+}
+
+/* --- Chips: filters and tags --------------------------------------- */
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  color: var(--color-fg-2);
+  font-size: var(--text-xs);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+button.chip:hover {
+  border-color: var(--color-border-strong);
+  color: var(--color-fg);
+}
+
+.chip[aria-pressed="true"],
+.chip.on {
+  border-color: var(--color-fg);
+  background: var(--color-fg);
+  color: var(--color-fg-inv);
+}
+
+.chip[aria-pressed="true"] .kbd,
+.chip.on .kbd {
+  border-color: color-mix(in srgb, var(--color-fg-inv) 40%, transparent);
+  background: transparent;
+  color: var(--color-fg-inv);
+}
+
+/* --- Verdict marks ------------------------------------------------- */
+
+.dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: var(--radius-full);
+  border: 1.5px solid var(--color-border-strong);
+}
+
+.dot[data-verdict="good"] {
+  border-color: var(--color-good);
+  background: var(--color-good);
+}
+
+.dot[data-verdict="bad"] {
+  border-color: var(--color-bad);
+  background: var(--color-bad);
+}
+
+.dot[data-verdict="parked"] {
+  border-color: var(--color-fg-3);
+  border-style: dashed;
+}
+
+/* --- Verbatim chat text -------------------------------------------- */
+
+.chat-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--text-base);
+  line-height: 1.6;
+  color: var(--color-fg);
+}
+
+.chat-text mark {
+  color: inherit;
+  background: var(--color-mark);
+  border-bottom: 2px solid var(--color-accent);
+  border-radius: 2px;
+}
+
+.chat-text mark[data-hot="true"] {
+  background: var(--color-mark-hot);
+}
+
+/* --- Dialog -------------------------------------------------------- */
+
+dialog.dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-elevated);
+  color: var(--color-fg);
+  box-shadow: var(--shadow-xl);
+}
+
+dialog.dialog::backdrop {
+  background: rgba(14, 13, 11, 0.45);
+}
+
+/* --- Toast --------------------------------------------------------- */
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  transform: translateX(-50%);
+  padding: 9px 12px 9px 14px;
+  border-radius: var(--radius-md);
+  background: var(--color-stone-900);
+  color: var(--color-stone-50);
+  font-size: var(--text-sm);
+  box-shadow: var(--shadow-lg);
+}
+
+[data-theme="dark"] .toast {
+  background: var(--color-stone-100);
+  color: var(--color-stone-900);
+}
+
+.toast button {
+  border: 0;
+  background: none;
+  color: var(--color-ember-300);
+  font-weight: 500;
+  padding: 0;
+}
+
+[data-theme="dark"] .toast button {
+  color: var(--color-ember-700);
+}
+
+/* --- Scroll areas -------------------------------------------------- */
+
+.scroll {
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
