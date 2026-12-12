@@ -1,0 +1,8 @@
+User: How do I reverse a string in Python?
+Assistant: Use slicing: `s[::-1]`.
+It works on any sequence.
+
+User: And in JavaScript?
+Assistant: Split, reverse, join:
+
+[...s].reverse().join("")

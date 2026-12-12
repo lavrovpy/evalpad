@@ -1,0 +1,14 @@
+User: Show me a config loader.
+Assistant: Here it is:
+
+```python
+User: str = "admin"
+Assistant: str = "bot"
+def load(path):
+    return open(path).read()
+```
+
+Note: remember to close the file.
+
+User: Why close it?
+Assistant: Open handles are a limited resource.

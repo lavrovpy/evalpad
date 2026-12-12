@@ -1,0 +1,15 @@
+### User
+
+What is the capital of Norway?
+
+## Assistant
+
+Oslo.
+
+### User
+
+And Sweden?
+
+## Assistant
+
+Stockholm.

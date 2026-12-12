@@ -1,0 +1,5 @@
+Q: What is DNS?
+A: It maps names to addresses.
+
+Q: What is TCP?
+A: A reliable transport protocol.

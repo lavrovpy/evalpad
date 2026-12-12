@@ -1,0 +1,5 @@
+**Human**: Name a prime number.
+**AI**: 7
+
+**Human**: Another one.
+**AI**: 11

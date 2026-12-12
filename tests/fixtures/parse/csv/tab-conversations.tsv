@@ -1,0 +1,5 @@
+Session-ID	user_message	Assistant Message	Created At
+sess-a	Hello there	Hi, how can I help?	2026-03-01T10:00:00Z
+sess-a	What is a mutex?	A lock that lets one thread in at a time.	not a date
+sess-b	Pick a number	7	2026-03-02T09:30:00Z
+sess-a	Thanks	You are welcome.	

@@ -1,0 +1,4 @@
+[
+  { "messages": [ { "role": "user", "content": "Capital of France?" }, { "role": "assistant", "content": "Paris." } ] },
+  { "name": "Second chat", "messages": [ { "role": "user", "content": "Capital of Peru?" }, { "role": "assistant", "content": "Lima." } ] }
+]

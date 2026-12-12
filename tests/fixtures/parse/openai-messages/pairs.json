@@ -1,0 +1,7 @@
+[
+  { "prompt": "Translate 'cat' to German.", "response": "Katze.", "model": "toy-model-1" },
+  { "question": "Translate 'dog' to German.", "answer": "Hund.", "system": "You translate single words." },
+  { "input": "Translate 'bird' to German.", "output": "Vogel." },
+  { "prompt": "Translate 'fish' to German.", "response": "" },
+  { "prompt": 42, "response": "not a prompt" }
+]

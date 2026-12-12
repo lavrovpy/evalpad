@@ -1,0 +1,13 @@
+You said:
+Write a haiku about rain.
+
+ChatGPT said:
+Soft rain on the roof
+the kettle hums to itself
+evening settles in
+
+You said:
+Shorter please.
+
+ChatGPT said:
+Rain taps the window.

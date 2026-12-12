@@ -1,0 +1,9 @@
+[User]
+Is tomato a fruit?
+[Assistant]
+Botanically yes.
+It is a berry.
+[User]
+Thanks
+[Assistant]
+You are welcome.

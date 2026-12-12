@@ -1,0 +1,6 @@
+[
+  { "role": "human", "content": "Name a planet." },
+  { "role": "ai", "content": "Mars." },
+  { "role": "user", "content": [{ "type": "input_text", "text": "Another." }, { "type": "input_text", "text": "Bigger." }] },
+  { "role": "model", "content": "Jupiter." }
+]

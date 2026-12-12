@@ -1,0 +1,5 @@
+{"messages":[{"role":"user","content":"Square root of 81?"},{"role":"assistant","content":"9."}]}
+
+{"conversation_id":"abc","messages":[{"role":"user","content":"Square root of 49?"},{"role":"assistant","content":"7."}]}
+this line is not json
+{"messages":[{"role":"user","content":"Square root of 4?"},{"role":"assistant","content":"2."}]}

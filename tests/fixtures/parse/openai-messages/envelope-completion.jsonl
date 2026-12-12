@@ -1,0 +1,3 @@
+{"messages":[{"role":"user","content":"Say yes."}],"response":"Yes."}
+{"messages":[{"role":"user","content":"Say no."}],"completion":{"role":"assistant","content":"No."}}
+{"messages":[{"role":"user","content":"Say maybe."}],"output":"Maybe."}

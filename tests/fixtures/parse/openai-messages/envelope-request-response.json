@@ -1,0 +1,4 @@
+{
+  "request": { "model": "toy-model-1", "messages": [ { "role": "user", "content": "Write a limerick about tea." } ] },
+  "response": { "model": "toy-model-1", "choices": [ { "message": { "role": "assistant", "content": "There once was a pot of Darjeeling." } } ] }
+}

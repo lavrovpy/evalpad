@@ -1,0 +1,5 @@
+System: You are a terse assistant.
+Answer in one sentence.
+
+User: Why is the sky blue?
+Assistant: Air scatters blue light more than red.

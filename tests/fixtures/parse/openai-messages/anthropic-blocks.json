@@ -1,0 +1,16 @@
+{
+  "messages": [
+    { "role": "user", "content": "How many files are in /tmp?" },
+    {
+      "role": "assistant",
+      "content": [
+        { "type": "text", "text": "Counting." },
+        { "type": "tool_use", "id": "tu_1", "name": "count_files", "input": { "dir": "/tmp" } }
+      ]
+    },
+    { "role": "user", "content": [ { "type": "tool_result", "tool_use_id": "tu_1", "content": "12" } ] },
+    { "role": "assistant", "content": [ { "type": "text", "text": "There are 12." } ] },
+    { "role": "user", "content": [ { "type": "text", "text": "Play me the recording." }, { "type": "input_audio", "input_audio": { "data": "AAAA", "format": "wav" } } ] },
+    { "role": "assistant", "content": "I cannot play audio." }
+  ]
+}

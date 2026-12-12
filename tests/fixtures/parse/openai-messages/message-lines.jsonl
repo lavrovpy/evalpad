@@ -1,0 +1,7 @@
+{"role":"system","content":"Answer in French."}
+{"role":"user","content":"Hello"}
+{"role":"assistant","content":"Bonjour."}
+
+{"role":"user","content":"Goodbye"}
+{"role":"assistant","content":"Au revoir."}
+{"role":"user","content":"Wait"}

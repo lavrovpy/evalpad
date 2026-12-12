@@ -1,0 +1,414 @@
+[
+  {
+    "title": "Packing list for a weekend hike",
+    "create_time": 1792000930.75,
+    "update_time": 1792000971.2,
+    "mapping": {
+      "c1-root": { "id": "c1-root", "message": null, "parent": null, "children": ["c1-u1"] },
+      "c1-u1": {
+        "id": "c1-u1",
+        "message": {
+          "id": "c1-u1",
+          "author": { "role": "user", "name": null, "metadata": {} },
+          "create_time": 1792000931,
+          "update_time": null,
+          "content": {
+            "content_type": "text",
+            "parts": ["I'm going on a two-day hike in the Alps in October. What should I pack?\n"]
+          },
+          "status": "finished_successfully",
+          "end_turn": null,
+          "weight": 1.0,
+          "metadata": {},
+          "recipient": "all"
+        },
+        "parent": "c1-root",
+        "children": ["c1-a1"]
+      },
+      "c1-a1": {
+        "id": "c1-a1",
+        "message": {
+          "id": "c1-a1",
+          "author": { "role": "assistant", "name": null, "metadata": {} },
+          "create_time": 1792000940,
+          "update_time": null,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "For two days in the Alps in October, pack for cold mornings and possible snow above 2000 m:\n\n- Warm layers: a fleece and an insulated jacket\n- A waterproof shell\n- Gloves and a hat\n- A headlamp, because it gets dark before 19:00"
+            ]
+          },
+          "status": "finished_successfully",
+          "end_turn": true,
+          "weight": 1.0,
+          "metadata": { "model_slug": "gpt-5-mini", "default_model_slug": "gpt-5-mini" }
+        },
+        "parent": "c1-u1",
+        "children": ["c1-u2"]
+      },
+      "c1-u2": {
+        "id": "c1-u2",
+        "message": {
+          "id": "c1-u2",
+          "author": { "role": "user", "name": null, "metadata": {} },
+          "create_time": 1792000960,
+          "update_time": null,
+          "content": { "content_type": "text", "parts": ["How much water should I carry?"] },
+          "status": "finished_successfully",
+          "end_turn": null,
+          "weight": 1.0,
+          "metadata": {},
+          "recipient": "all"
+        },
+        "parent": "c1-a1",
+        "children": ["c1-a2"]
+      },
+      "c1-a2": {
+        "id": "c1-a2",
+        "message": {
+          "id": "c1-a2",
+          "author": { "role": "assistant", "name": null, "metadata": {} },
+          "create_time": 1792000970,
+          "update_time": null,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "Plan on about 2 litres per day, more on a steep or sunny route. Check the huts on your route: many have water you can refill from."
+            ]
+          },
+          "status": "finished_successfully",
+          "end_turn": true,
+          "weight": 1.0,
+          "metadata": { "model_slug": "gpt-5-mini", "default_model_slug": "gpt-5-mini" },
+          "recipient": "all"
+        },
+        "parent": "c1-u2",
+        "children": []
+      }
+    },
+    "moderation_results": [],
+    "current_node": "c1-a2",
+    "plugin_ids": null,
+    "conversation_id": "6a1f0c2e-plain-hike",
+    "conversation_template_id": null,
+    "is_archived": false,
+    "default_model_slug": "gpt-5-mini"
+  },
+  {
+    "title": "Houseplant care",
+    "create_time": 1792568399.5,
+    "update_time": 1792568480.1,
+    "mapping": {
+      "c2-root": { "id": "c2-root", "message": null, "parent": null, "children": ["c2-sys"] },
+      "c2-sys": {
+        "id": "c2-sys",
+        "message": {
+          "id": "c2-sys",
+          "author": { "role": "system", "name": null, "metadata": {} },
+          "create_time": null,
+          "update_time": null,
+          "content": { "content_type": "text", "parts": [""] },
+          "status": "finished_successfully",
+          "end_turn": true,
+          "weight": 0.0,
+          "metadata": { "is_visually_hidden_from_conversation": true },
+          "recipient": "all"
+        },
+        "parent": "c2-root",
+        "children": ["c2-ctx"]
+      },
+      "c2-ctx": {
+        "id": "c2-ctx",
+        "message": {
+          "id": "c2-ctx",
+          "author": { "role": "user", "name": null, "metadata": {} },
+          "create_time": null,
+          "update_time": null,
+          "content": {
+            "content_type": "user_editable_context",
+            "user_profile": "The user provided the following information about themselves:\nI live in a small flat with north-facing windows.",
+            "user_instructions": "The user provided the additional info about how they would like you to respond:\nAnswer briefly. Use metric units."
+          },
+          "status": "finished_successfully",
+          "end_turn": null,
+          "weight": 1.0,
+          "metadata": {
+            "is_visually_hidden_from_conversation": true,
+            "user_context_message_data": {
+              "about_user_message": "I live in a small flat with north-facing windows.",
+              "about_model_message": "Answer briefly. Use metric units."
+            }
+          },
+          "recipient": "all"
+        },
+        "parent": "c2-sys",
+        "children": ["c2-u1"]
+      },
+      "c2-u1": {
+        "id": "c2-u1",
+        "message": {
+          "id": "c2-u1",
+          "author": { "role": "user", "name": null, "metadata": {} },
+          "create_time": 1792568400,
+          "update_time": null,
+          "content": {
+            "content_type": "multimodal_text",
+            "parts": [
+              {
+                "content_type": "image_asset_pointer",
+                "asset_pointer": "file-service://file-PlantPhoto01",
+                "size_bytes": 284113,
+                "width": 1024,
+                "height": 768
+              },
+              "What plant is this, and how often should I water it?"
+            ]
+          },
+          "status": "finished_successfully",
+          "end_turn": null,
+          "weight": 1.0,
+          "metadata": { "attachments": [{ "id": "file-PlantPhoto01", "name": "plant.jpg" }] },
+          "recipient": "all"
+        },
+        "parent": "c2-ctx",
+        "children": ["c2-a1-old", "c2-a1-new"]
+      },
+      "c2-a1-old": {
+        "id": "c2-a1-old",
+        "message": {
+          "id": "c2-a1-old",
+          "author": { "role": "assistant", "name": null, "metadata": {} },
+          "create_time": 1792568405,
+          "update_time": null,
+          "content": {
+            "content_type": "text",
+            "parts": ["This looks like a peace lily. Water it every day."]
+          },
+          "status": "finished_successfully",
+          "end_turn": true,
+          "weight": 1.0,
+          "metadata": { "model_slug": "gpt-5" },
+          "recipient": "all"
+        },
+        "parent": "c2-u1",
+        "children": []
+      },
+      "c2-a1-new": {
+        "id": "c2-a1-new",
+        "message": {
+          "id": "c2-a1-new",
+          "author": { "role": "assistant", "name": null, "metadata": {} },
+          "create_time": 1792568430,
+          "update_time": null,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "This looks like a peace lily (Spathiphyllum). Water it when the top 2 cm of soil is dry: about once a week in summer, every 10 to 14 days in winter."
+            ]
+          },
+          "status": "finished_successfully",
+          "end_turn": true,
+          "weight": 1.0,
+          "metadata": { "model_slug": "gpt-5" },
+          "recipient": "all"
+        },
+        "parent": "c2-u1",
+        "children": ["c2-u2"]
+      },
+      "c2-u2": {
+        "id": "c2-u2",
+        "message": {
+          "id": "c2-u2",
+          "author": { "role": "user", "name": null, "metadata": {} },
+          "create_time": 1792568472,
+          "update_time": null,
+          "content": { "content_type": "text", "parts": ["Its leaf tips are turning brown. Why?"] },
+          "status": "finished_successfully",
+          "end_turn": null,
+          "weight": 1.0,
+          "metadata": {},
+          "recipient": "all"
+        },
+        "parent": "c2-a1-new",
+        "children": ["c2-a2"]
+      },
+      "c2-a2": {
+        "id": "c2-a2",
+        "message": {
+          "id": "c2-a2",
+          "author": { "role": "assistant", "name": null, "metadata": {} },
+          "create_time": 1792568478,
+          "update_time": null,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "Brown tips usually mean dry air or minerals in tap water. Try filtered water and keep it away from the radiator."
+            ]
+          },
+          "status": "finished_successfully",
+          "end_turn": true,
+          "weight": 1.0,
+          "metadata": { "model_slug": "gpt-5" },
+          "recipient": "all"
+        },
+        "parent": "c2-u2",
+        "children": []
+      }
+    },
+    "moderation_results": [],
+    "current_node": "c2-a2",
+    "plugin_ids": null,
+    "id": "7b2e9d41-houseplant",
+    "is_archived": false
+  },
+  {
+    "title": "Average electricity use",
+    "create_time": 1793736600,
+    "update_time": 1793736750,
+    "mapping": {
+      "c3-root": { "id": "c3-root", "message": null, "parent": null, "children": ["c3-u1"] },
+      "c3-u1": {
+        "id": "c3-u1",
+        "message": {
+          "id": "c3-u1",
+          "author": { "role": "user", "name": null, "metadata": {} },
+          "create_time": 1793736605,
+          "update_time": null,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "Here are my monthly electricity readings in kWh: 312, 298, 340, 365, 401, 389. What is the average, and which month was highest?"
+            ]
+          },
+          "status": "finished_successfully",
+          "end_turn": null,
+          "weight": 1.0,
+          "metadata": {},
+          "recipient": "all"
+        },
+        "parent": "c3-root",
+        "children": ["c3-th"]
+      },
+      "c3-th": {
+        "id": "c3-th",
+        "message": {
+          "id": "c3-th",
+          "author": { "role": "assistant", "name": null, "metadata": {} },
+          "create_time": 1793736607,
+          "update_time": null,
+          "content": {
+            "content_type": "thoughts",
+            "thoughts": [
+              { "summary": "Computing the mean", "content": "Sum the six readings and divide by six, then find the largest." }
+            ],
+            "source_analysis_msg_id": "c3-code"
+          },
+          "status": "finished_successfully",
+          "end_turn": null,
+          "weight": 1.0,
+          "metadata": { "model_slug": "o4-mini" },
+          "recipient": "all"
+        },
+        "parent": "c3-u1",
+        "children": ["c3-code"]
+      },
+      "c3-code": {
+        "id": "c3-code",
+        "message": {
+          "id": "c3-code",
+          "author": { "role": "assistant", "name": null, "metadata": {} },
+          "create_time": 1793736608,
+          "update_time": null,
+          "content": {
+            "content_type": "code",
+            "language": "unknown",
+            "response_format_name": null,
+            "text": "readings = [312, 298, 340, 365, 401, 389]\nprint(sum(readings) / len(readings))\nprint(readings.index(max(readings)) + 1, max(readings))"
+          },
+          "status": "finished_successfully",
+          "end_turn": false,
+          "weight": 1.0,
+          "metadata": { "model_slug": "o4-mini" },
+          "recipient": "python"
+        },
+        "parent": "c3-th",
+        "children": ["c3-out"]
+      },
+      "c3-out": {
+        "id": "c3-out",
+        "message": {
+          "id": "c3-out",
+          "author": { "role": "tool", "name": "python", "metadata": {} },
+          "create_time": 1793736609,
+          "update_time": 1793736609.4,
+          "content": { "content_type": "execution_output", "text": "350.8333333333333\n5 401" },
+          "status": "finished_successfully",
+          "end_turn": null,
+          "weight": 1.0,
+          "metadata": { "is_complete": true, "model_slug": "o4-mini" },
+          "recipient": "all"
+        },
+        "parent": "c3-code",
+        "children": ["c3-recap"]
+      },
+      "c3-recap": {
+        "id": "c3-recap",
+        "message": {
+          "id": "c3-recap",
+          "author": { "role": "assistant", "name": null, "metadata": {} },
+          "create_time": 1793736610,
+          "update_time": null,
+          "content": { "content_type": "reasoning_recap", "content": "Thought for 4 seconds" },
+          "status": "finished_successfully",
+          "end_turn": null,
+          "weight": 1.0,
+          "metadata": { "model_slug": "o4-mini" },
+          "recipient": "all"
+        },
+        "parent": "c3-out",
+        "children": ["c3-a1"]
+      },
+      "c3-a1": {
+        "id": "c3-a1",
+        "message": {
+          "id": "c3-a1",
+          "author": { "role": "assistant", "name": null, "metadata": {} },
+          "create_time": 1793736611,
+          "update_time": null,
+          "content": {
+            "content_type": "text",
+            "parts": ["The average is about 350.8 kWh a month. The highest was month 5, at 401 kWh."]
+          },
+          "status": "finished_successfully",
+          "end_turn": true,
+          "weight": 1.0,
+          "metadata": { "model_slug": "o4-mini" },
+          "recipient": "all"
+        },
+        "parent": "c3-recap",
+        "children": ["c3-u2"]
+      },
+      "c3-u2": {
+        "id": "c3-u2",
+        "message": {
+          "id": "c3-u2",
+          "author": { "role": "user", "name": null, "metadata": {} },
+          "create_time": 1793736750,
+          "update_time": null,
+          "content": { "content_type": "text", "parts": ["Thanks. Can you plot it as a bar chart?"] },
+          "status": "finished_successfully",
+          "end_turn": null,
+          "weight": 1.0,
+          "metadata": {},
+          "recipient": "all"
+        },
+        "parent": "c3-a1",
+        "children": []
+      }
+    },
+    "moderation_results": [],
+    "current_node": "c3-u2",
+    "plugin_ids": null,
+    "is_archived": false
+  }
+]

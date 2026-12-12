@@ -1,0 +1,5 @@
+**User:** What is a semaphore?
+**Assistant:** A counter that limits how many threads enter a section.
+
+**User:** Give an example.
+**Assistant:** A pool of 3 database connections.

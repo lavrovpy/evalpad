@@ -1,0 +1,30 @@
+{
+  "id": "chat-7",
+  "title": "Cron expression help",
+  "model": "toy-model-2",
+  "messages": [
+    { "role": "system", "content": "You are a careful shell tutor." },
+    { "role": "developer", "content": "Keep answers short." },
+    { "role": "user", "content": "What does 0 3 * * 1 mean in cron?" },
+    { "role": "assistant", "content": "It runs at 03:00 every Monday." },
+    { "role": "user", "content": "Check the disk usage of /var for me." },
+    {
+      "role": "assistant",
+      "content": "I will look.",
+      "tool_calls": [
+        { "id": "call_1", "type": "function", "function": { "name": "run_shell", "arguments": "{\"cmd\":\"du -sh /var\"}" } }
+      ]
+    },
+    { "role": "tool", "tool_call_id": "call_1", "content": "1.2G\t/var" },
+    { "role": "assistant", "content": "/var uses 1.2 GB." },
+    {
+      "role": "user",
+      "content": [
+        { "type": "text", "text": "What is in this screenshot?" },
+        { "type": "image_url", "image_url": { "url": "https://example.invalid/shot.png" } }
+      ]
+    },
+    { "role": "assistant", "content": [{ "type": "output_text", "text": "I cannot see the image." }] },
+    { "role": "user", "content": "Are you still there?" }
+  ]
+}
