@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="description" content="%APP_TAGLINE%. Runs in your browser; your chats are never uploaded." />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <title>%APP_NAME%</title>
+    <script>
+      // Set the theme before first paint so a dark-mode visitor never sees a light flash.
+      (() => {
+        try {
+          const saved = localStorage.getItem("%APP_NAME%:theme");
+          const dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+          if (dark) document.documentElement.dataset.theme = "dark";
+        } catch {
+          /* storage blocked: stay light */
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
