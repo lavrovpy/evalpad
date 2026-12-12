@@ -10,9 +10,15 @@ import type {
   Parser,
   ToolEvent,
 } from "../../contracts/items";
-import { TOOL_TEXT_MAX } from "../../contracts/items";
-
-type Json = Record<string, unknown>;
+import {
+  isRecord,
+  type Json,
+  promptWithoutResponseWarning,
+  str,
+  toolEvent,
+  unreadableRecordWarning,
+  unsupportedContentWarning,
+} from "./shared";
 
 const RESULT_TYPES = new Set([
   "execution_output",
@@ -22,23 +28,6 @@ const RESULT_TYPES = new Set([
   "text",
 ]);
 const DETECT_HEAD = 64 * 1024;
-
-const isRecord = (value: unknown): value is Json =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const str = (value: unknown): string | undefined =>
-  typeof value === "string" && value !== "" ? value : undefined;
-
-/** Cuts at TOOL_TEXT_MAX without splitting a surrogate pair. */
-function toolEvent(kind: ToolEvent["kind"], name: string, text: string): ToolEvent {
-  if (text.length <= TOOL_TEXT_MAX) return { kind, name, text };
-  let end = TOOL_TEXT_MAX;
-  const last = text.charCodeAt(end - 1);
-  if (last >= 0xd800 && last <= 0xdbff) end -= 1;
-  return { kind, name, text: text.slice(0, end), truncated: true };
-}
-
-const counted = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`;
 
 function isoFromSeconds(value: unknown): string | undefined {
   if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
@@ -98,13 +87,22 @@ interface Tally {
   skipped: number;
 }
 
-/** String parts joined with a newline; non-string parts (image pointers) are counted. */
+/**
+ * String parts and voice transcriptions joined with a newline; other non-string parts
+ * (image and audio pointers) are counted.
+ */
 function partsText(content: Json, tally: Tally): string {
   const parts = Array.isArray(content.parts) ? content.parts : [];
   const texts: string[] = [];
   for (const part of parts) {
     if (typeof part === "string") texts.push(part);
-    else if (part !== null && part !== undefined) tally.attachments += 1;
+    else if (
+      isRecord(part) &&
+      part.content_type === "audio_transcription" &&
+      typeof part.text === "string"
+    ) {
+      texts.push(part.text);
+    } else if (part !== null && part !== undefined) tally.attachments += 1;
   }
   return texts.join("\n");
 }
@@ -222,27 +220,9 @@ function parse(text: string): ParseResult {
   });
 
   const warnings: ParseWarning[] = result.warnings;
-  if (unreadable > 0) {
-    warnings.push({
-      code: "bad-record",
-      count: unreadable,
-      message: `${counted(unreadable, "entry is", "entries are")} not a ChatGPT conversation and ${unreadable === 1 ? "was" : "were"} skipped.`,
-    });
-  }
-  if (tally.skipped > 0) {
-    warnings.push({
-      code: "prompt-without-response",
-      count: tally.skipped,
-      message: `${counted(tally.skipped, "prompt has", "prompts have")} no response and ${tally.skipped === 1 ? "was" : "were"} skipped.`,
-    });
-  }
-  if (tally.attachments > 0) {
-    warnings.push({
-      code: "unsupported-content",
-      count: tally.attachments,
-      message: `${counted(tally.attachments, "image or attachment was", "images or attachments were")} left out because ${tally.attachments === 1 ? "it" : "they"} cannot be shown.`,
-    });
-  }
+  if (unreadable > 0) warnings.push(unreadableRecordWarning(unreadable));
+  if (tally.skipped > 0) warnings.push(promptWithoutResponseWarning(tally.skipped));
+  if (tally.attachments > 0) warnings.push(unsupportedContentWarning(tally.attachments));
   return result;
 }
 

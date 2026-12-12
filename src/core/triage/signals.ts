@@ -92,7 +92,7 @@ function escapeRegex(text: string): string {
 
 // "no" and "again" are common words, so they only count when punctuation or the end follows.
 const PUSHBACK_START = new RegExp(
-  `^(?:no(?:[,.! ]|$)|again(?:[,.!?;:]|$)|actually,|(?:${PUSHBACK_PHRASES.map(escapeRegex).join("|")})(?![\\p{L}\\p{N}]))`,
+  `^(?:no(?!\\s+(?:problem|worries|thanks|thank you|need|rush)(?![\\p{L}\\p{N}]))(?:[,.! ]|$)|again(?:[,.!?;:]|$)|actually,|(?:${PUSHBACK_PHRASES.map(escapeRegex).join("|")})(?![\\p{L}\\p{N}]))`,
   "u",
 );
 

@@ -27,6 +27,9 @@ const RANKED_BY_WORDS = {
   model: "a model",
 } as const;
 
+/** System prompts hold the rules a fix usually goes into, so they get more room than a message. */
+export const SYSTEM_PROMPT_CLIP = 4000;
+
 export function buildMarkdown(input: {
   evidence: Evidence;
   instructions: Instruction[];
@@ -36,15 +39,16 @@ export function buildMarkdown(input: {
 }): string {
   const { evidence, options } = input;
   const hasBad = evidence.bad.length > 0;
+  const systemFirstSeen = new Map<string, number>();
   const blocks: string[] = [
     `# Review of ${inline(evidence.sessionName)}`,
     ...opening(),
     ...whatWasReviewed(evidence),
     ...(hasBad ? failurePatterns(evidence) : []),
     ...instructionsSection(input),
-    ...(hasBad ? evidenceSection(evidence, options.clipAt) : []),
+    ...(hasBad ? evidenceSection(evidence, options.clipAt, systemFirstSeen) : []),
     ...(hasBad && options.includeEvalCases && input.evalCases.length > 0
-      ? evalCasesSection(input.evalCases, options.clipAt)
+      ? evalCasesSection(input.evalCases, options.clipAt, systemFirstSeen)
       : []),
   ];
   return finish(blocks.join("\n\n"));
@@ -81,7 +85,7 @@ function whatWasReviewed(evidence: Evidence): string[] {
   return [
     "## What was reviewed",
     facts.join("\n"),
-    ...(evidence.order === "likely-problems"
+    ...(evidence.order === "likely-problems" && evidence.rankedBy
       ? [
           "The reviewer saw likely problems first, so the share of bad items among those reviewed is not the failure rate of the whole history.",
         ]
@@ -164,9 +168,12 @@ function removals(check: DraftCheck): string {
   return parts.length > 0 ? ` It removed what did not check out: ${listOf(parts)}.` : "";
 }
 
-function evidenceSection(evidence: Evidence, clipAt: number): string[] {
-  // A whole session often shares one system prompt; quote it once and point back after that.
-  const systemFirstSeen = new Map<string, number>();
+/** `systemFirstSeen` records which item first quoted each system prompt; the eval cases read it too. */
+function evidenceSection(
+  evidence: Evidence,
+  clipAt: number,
+  systemFirstSeen: Map<string, number>,
+): string[] {
   const blocks = ["## Evidence"];
   for (const item of evidence.bad) {
     blocks.push(`### #${item.n}: ${item.tags.length > 0 ? inline(item.tags.join(", ")) : "untagged"}`);
@@ -193,7 +200,7 @@ function itemBlocks(
     const first = systemFirstSeen.get(item.system);
     if (first === undefined) {
       systemFirstSeen.set(item.system, item.n);
-      blocks.push("**System prompt:**", quote(item.system, clipAt));
+      blocks.push("**System prompt:**", quote(item.system, SYSTEM_PROMPT_CLIP));
     } else {
       blocks.push(`System prompt: the same as #${first}.`);
     }
@@ -222,7 +229,11 @@ function commentBlocks(comment: EvidenceComment): string[] {
   return [label, quote(comment.quote), ...(said.length > 0 ? [said.join("\n")] : [])];
 }
 
-function evalCasesSection(cases: EvalCase[], clipAt: number): string[] {
+function evalCasesSection(
+  cases: EvalCase[],
+  clipAt: number,
+  systemFirstSeen: Map<string, number>,
+): string[] {
   const blocks = [
     "## Proposed eval cases",
     "Each case comes from one bad item and checks that the change fixed it.",
@@ -241,7 +252,11 @@ function evalCasesSection(cases: EvalCase[], clipAt: number): string[] {
       ].join("\n"),
     );
     blocks.push("**Input:**", quote(c.input, clipAt));
-    if (c.system !== undefined) blocks.push("**System prompt:**", quote(c.system, clipAt));
+    if (c.system !== undefined) {
+      const quotedAt = systemFirstSeen.get(c.system);
+      if (quotedAt === undefined) blocks.push("**System prompt:**", quote(c.system, SYSTEM_PROMPT_CLIP));
+      else blocks.push(`System prompt: as quoted under #${quotedAt} in the evidence.`);
+    }
     if (c.must.length > 0) {
       blocks.push("**Must:**", c.must.map((line) => listItem("", line)).join("\n"));
     }

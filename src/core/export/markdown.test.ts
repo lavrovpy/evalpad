@@ -222,16 +222,69 @@ describe("buildMarkdown", () => {
     expect(md).toContain("**Comment on the response:**\n\n> Rentals cost 5 euros a day.\n");
   });
 
-  it("clips a system prompt in an eval case the same way", () => {
+  it("keeps a system prompt of a few thousand characters whole, though messages clip at 700", () => {
+    const rules = Array.from({ length: 60 }, (_, i) => `Rule ${i + 1}: never invent opening hours.`).join("\n");
     const evidence = shopEvidence({
-      bad: [{ ...HOURS, system: "You answer for Larkspur Cycles. Never invent opening hours." }],
+      bad: [{ ...HOURS, system: rules }],
       patterns: [],
       untagged: [5],
       goodWithNotes: [],
     });
 
-    expect(section(markdown(evidence, { clipAt: 31 }), "Proposed eval cases")).toContain(
-      "**System prompt:**\n\n> You answer for Larkspur Cycles.\n> *[Clipped: the first 31 of 59 characters are shown.]*\n",
+    const evidenceText = section(markdown(evidence), "Evidence");
+
+    expect(rules.length).toBeGreaterThan(700);
+    expect(evidenceText).toContain("> Rule 60: never invent opening hours.\n");
+    expect(evidenceText).not.toContain("Clipped");
+  });
+
+  it("clips a system prompt past 4000 characters and says how much is shown", () => {
+    const system = "x".repeat(4500);
+    const evidence = shopEvidence({
+      bad: [{ ...HOURS, system }],
+      patterns: [],
+      untagged: [5],
+      goodWithNotes: [],
+    });
+
+    expect(section(markdown(evidence), "Evidence")).toContain(
+      "> *[Clipped: the first 4000 of 4500 characters are shown.]*",
+    );
+  });
+
+  it("points an eval case back to the system prompt the evidence already quoted", () => {
+    const md = markdown(shopEvidence({ bad: [RETURNS, { ...HOURS, system: RETURNS.system }] }));
+    const cases = section(md, "Proposed eval cases");
+
+    expect(cases).toContain("System prompt: as quoted under #2 in the evidence.\n");
+    expect(cases).not.toContain("**System prompt:**");
+    expect(cases).not.toContain("You answer customer questions");
+  });
+
+  it("quotes a case's system prompt when the evidence did not quote that text", () => {
+    const evalCase: EvalCase = {
+      id: "case-005",
+      fromItem: 5,
+      tags: [],
+      input: "Are you open on Sunday?",
+      system: "You answer for Larkspur Cycles. Never invent opening hours.",
+      intent: "State the real hours.",
+      must: [],
+      mustNot: [],
+      forbiddenStrings: [],
+      origin: "reviewer",
+    };
+    const evidence = shopEvidence({ bad: [RETURNS, HOURS] });
+
+    const md = buildMarkdown({
+      evidence,
+      instructions: templateInstructions(evidence),
+      evalCases: [evalCase],
+      options: OPTIONS,
+    });
+
+    expect(section(md, "Proposed eval cases")).toContain(
+      "**System prompt:**\n\n> You answer for Larkspur Cycles. Never invent opening hours.\n",
     );
   });
 
@@ -306,6 +359,13 @@ describe("buildMarkdown", () => {
     );
     expect(imported).toContain("- Queue order: as imported\n");
     expect(imported).not.toContain("failure rate");
+  });
+
+  it("makes no failure-rate warning for a likely-problems order that has no ranking", () => {
+    const text = section(markdown(shopEvidence({ order: "likely-problems" })), "What was reviewed");
+
+    expect(text).toContain("- Queue order: likely problems first\n");
+    expect(text).not.toContain("failure rate");
   });
 
   it("names signals as the ranking computed in the browser", () => {

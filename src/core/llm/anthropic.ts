@@ -28,8 +28,7 @@ const EFFORT_MODEL_PREFIXES = [
   "claude-mythos",
 ];
 
-// claude-haiku-5-5 is left out on purpose: it has no server-side fallback, and the API
-// rejects a fallbacks list on a model that lacks one.
+// claude-haiku-5-5 has no server-side fallback, so the fallbacks parameter is not sent for it.
 const FALLBACK_MODEL_PREFIXES = ["claude-opus-5", "claude-sonnet-5-5", "claude-fable", "claude-mythos"];
 
 function startsWithAny(model: string, prefixes: string[]): boolean {

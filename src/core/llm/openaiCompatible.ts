@@ -56,7 +56,7 @@ export function createOpenAiCompatibleClient(config: ProviderConfig, deps?: { fe
     }
 
     const text = await readBody(response, request.signal);
-    if (!response.ok) throw await httpError(response.status, text);
+    if (!response.ok) throw httpError(response.status, text);
     return readReply(text, config.model);
   }
 

@@ -62,13 +62,27 @@ describe("rankBySignals", () => {
       "try again",
       "Again!",
       "Actually, use the other one",
+      "No, that is not what I need",
+      "No problems solved, still wrong",
+      "No needles in the output please, wrong again",
     ])("counts %j", (next) => {
       const items = pair("Write the config.", next);
       const entry = rankBySignals(corpus(items), NOW).entries[must(items[0]).id];
       expect(entry).toEqual({ score: 45, reasons: [PUSHBACK] });
     });
 
-    it.each(["Nothing else to add, thanks", "Now add a test", "Again thank you so much", "Actually that works"])(
+    it.each([
+      "Nothing else to add, thanks",
+      "Now add a test",
+      "Again thank you so much",
+      "Actually that works",
+      "No problem, I will take it from here",
+      "no worries!",
+      "No thanks.",
+      "No thank you, that is all",
+      "No need to change anything",
+      "No rush on the rest",
+    ])(
       "ignores %j",
       (next) => {
         const items = pair("Write the config.", next);

@@ -56,6 +56,32 @@ describe("claudeCodeParser.parse on a full session", () => {
     }
   });
 
+  it("leaves out the lines Claude Code wrote itself, marked <synthetic>, such as API errors", () => {
+    expect(session).toContain("API Error: 529");
+    expect(result.items[3]?.response).toBe(
+      "Done. The first line of tidy.py is now a docstring that says it moves each file into a subfolder named after its extension.",
+    );
+    for (const item of result.items) {
+      expect(item.response).not.toContain("API Error");
+      expect(item.response).not.toContain("No response requested.");
+    }
+  });
+
+  it("does not take a synthetic line for the model that answered", () => {
+    const only = claudeCodeParser.parse(
+      jsonl(
+        userLine("Hello?"),
+        assistantLine([{ type: "text", text: "Overloaded." }], {
+          message: { role: "assistant", model: "<synthetic>", content: [{ type: "text", text: "Overloaded." }] },
+        }),
+        assistantLine([{ type: "text", text: "Hi." }]),
+      ),
+    );
+
+    expect(only.items.map((i) => [i.response, i.model])).toEqual([["Hi.", "claude-haiku-5-5"]]);
+    expect(only.conversations).toEqual([{ id: "s-1", model: "claude-haiku-5-5" }]);
+  });
+
   it("records tool calls and their results in order, naming each result after its call", () => {
     expect(result.items[0]?.tools ?? []).toEqual([]);
     expect(result.items[1]?.tools).toEqual([

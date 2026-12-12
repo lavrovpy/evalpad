@@ -60,7 +60,18 @@ describe("chatgptExportParser.parse on a three-conversation export", () => {
         0,
         "Here are my monthly electricity readings in kWh: 312, 298, 340, 365, 401, 389. What is the average, and which month was highest?",
       ],
+      ["8c3f0a52-voice-egg", 0, "How long should I boil an egg for a soft yolk?"],
     ]);
+  });
+
+  it("reads a voice conversation from its audio transcriptions and counts the audio files as unsupported", () => {
+    const voice = result.items.find((i) => i.conversationId === "8c3f0a52-voice-egg");
+
+    expect(voice?.prompt).toBe("How long should I boil an egg for a soft yolk?");
+    expect(voice?.response).toBe("Six minutes in boiling water, then straight into cold water.");
+    expect(voice?.model).toBe("gpt-5-voice");
+    const unsupported = result.warnings.find((w) => w.code === "unsupported-content");
+    expect(unsupported?.count).toBe(3);
   });
 
   it("takes the regenerated answer on the current path, not its discarded sibling", () => {
@@ -98,6 +109,7 @@ describe("chatgptExportParser.parse on a three-conversation export", () => {
       ["gpt-5", "2026-10-21T07:40:00.000Z"],
       ["gpt-5", "2026-10-21T07:41:12.000Z"],
       ["o4-mini", "2026-11-03T20:10:05.000Z"],
+      ["gpt-5-voice", "2026-11-04T20:10:05.000Z"],
     ]);
   });
 
@@ -116,12 +128,13 @@ describe("chatgptExportParser.parse on a three-conversation export", () => {
           "The user provided the additional info about how they would like you to respond:\nAnswer briefly. Use metric units.",
       },
       { id: "conv-3", title: "Average electricity use", startedAt: "2026-11-03T20:10:00.000Z" },
+      { id: "8c3f0a52-voice-egg", title: "Boiling an egg", startedAt: "2026-11-04T20:10:00.000Z" },
     ]);
   });
 
   it("reports the image and the unanswered prompt, each once with a count", () => {
     const byCode = Object.fromEntries(result.warnings.map((w) => [w.code, w.count]));
-    expect(byCode).toEqual({ "unsupported-content": 1, "prompt-without-response": 1 });
+    expect(byCode).toEqual({ "unsupported-content": 3, "prompt-without-response": 1 });
     for (const w of result.warnings) expect(w.message).toMatch(/^[A-Z0-9][^\n]*\.$/);
   });
 });

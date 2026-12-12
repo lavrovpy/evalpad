@@ -1,5 +1,6 @@
 // CSV, semicolon-separated and tab-separated files with a prompt column and a response column.
 import type { Conversation, ItemDraft, ParseResult, ParseWarning, Parser } from "../../contracts/items";
+import { promptWithoutResponseWarning } from "./shared";
 
 const HEAD_LENGTH = 20_000;
 const DELIMITERS = [",", ";", "\t"];
@@ -226,16 +227,7 @@ function parse(text: string): ParseResult {
       count: withoutPrompt,
     });
   }
-  if (withoutResponse > 0) {
-    warnings.push({
-      code: "prompt-without-response",
-      message:
-        withoutResponse === 1
-          ? "1 prompt had no response and was skipped."
-          : `${withoutResponse} prompts had no response and were skipped.`,
-      count: withoutResponse,
-    });
-  }
+  if (withoutResponse > 0) warnings.push(promptWithoutResponseWarning(withoutResponse));
   return { format: "csv", conversations: [...conversations.values()], items, warnings };
 }
 

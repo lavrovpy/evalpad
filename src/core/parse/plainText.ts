@@ -1,6 +1,7 @@
 // Transcripts where every turn starts with a speaker label ("User:", "### Assistant", ...).
 // Deliberately strict: anything else yields no items, and the app offers model-assisted parsing.
 import type { ItemDraft, ParseResult, ParseWarning, Parser } from "../../contracts/items";
+import { promptWithoutResponseWarning } from "./shared";
 
 type Role = "prompt" | "response" | "system";
 
@@ -131,16 +132,7 @@ function parse(text: string): ParseResult {
   if (items.length === 0) return none;
 
   const warnings: ParseWarning[] = [];
-  if (skipped > 0) {
-    warnings.push({
-      code: "prompt-without-response",
-      message:
-        skipped === 1
-          ? "1 prompt had no response after it and was skipped."
-          : `${skipped} prompts had no response after them and were skipped.`,
-      count: skipped,
-    });
-  }
+  if (skipped > 0) warnings.push(promptWithoutResponseWarning(skipped));
   return {
     format: "plain-text",
     conversations: [system.length > 0 ? { id: "text", system: system.join("\n\n") } : { id: "text" }],

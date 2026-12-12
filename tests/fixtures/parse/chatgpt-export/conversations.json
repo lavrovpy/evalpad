@@ -410,5 +410,101 @@
     "current_node": "c3-u2",
     "plugin_ids": null,
     "is_archived": false
+  },
+  {
+    "title": "Boiling an egg",
+    "create_time": 1793823000,
+    "update_time": 1793823060,
+    "mapping": {
+      "c4-root": {
+        "id": "c4-root",
+        "message": null,
+        "parent": null,
+        "children": [
+          "c4-u1"
+        ]
+      },
+      "c4-u1": {
+        "id": "c4-u1",
+        "message": {
+          "id": "c4-u1",
+          "author": {
+            "role": "user",
+            "name": null,
+            "metadata": {}
+          },
+          "create_time": 1793823005,
+          "update_time": null,
+          "content": {
+            "content_type": "multimodal_text",
+            "parts": [
+              {
+                "content_type": "audio_transcription",
+                "text": "How long should I boil an egg for a soft yolk?",
+                "direction": "in",
+                "decoding_id": null
+              },
+              {
+                "content_type": "audio_asset_pointer",
+                "asset_pointer": "file-service://file-voice-in",
+                "size_bytes": 48000,
+                "format": "wav"
+              }
+            ]
+          },
+          "status": "finished_successfully",
+          "end_turn": null,
+          "weight": 1.0,
+          "metadata": {},
+          "recipient": "all"
+        },
+        "parent": "c4-root",
+        "children": [
+          "c4-a1"
+        ]
+      },
+      "c4-a1": {
+        "id": "c4-a1",
+        "message": {
+          "id": "c4-a1",
+          "author": {
+            "role": "assistant",
+            "name": null,
+            "metadata": {}
+          },
+          "create_time": 1793823010,
+          "update_time": null,
+          "content": {
+            "content_type": "multimodal_text",
+            "parts": [
+              {
+                "content_type": "audio_asset_pointer",
+                "asset_pointer": "file-service://file-voice-out",
+                "size_bytes": 48000,
+                "format": "wav"
+              },
+              {
+                "content_type": "audio_transcription",
+                "text": "Six minutes in boiling water, then straight into cold water.",
+                "direction": "out",
+                "decoding_id": null
+              }
+            ]
+          },
+          "status": "finished_successfully",
+          "end_turn": null,
+          "weight": 1.0,
+          "metadata": {
+            "model_slug": "gpt-5-voice"
+          },
+          "recipient": "all"
+        },
+        "parent": "c4-u1",
+        "children": []
+      }
+    },
+    "current_node": "c4-a1",
+    "conversation_id": "8c3f0a52-voice-egg",
+    "is_archived": false
   }
 ]

@@ -9,9 +9,14 @@ import type {
   Parser,
   ToolEvent,
 } from "../../contracts/items";
-import { TOOL_TEXT_MAX } from "../../contracts/items";
-
-type Json = Record<string, unknown>;
+import {
+  isRecord,
+  promptWithoutResponseWarning,
+  str,
+  toolEvent,
+  unreadableRecordWarning,
+  unsupportedContentWarning,
+} from "./shared";
 
 // Claude Code stores machine text it injects (hook output, slash-command echoes, shell
 // escapes, reminders) as user content. A block starting with one of these is not the
@@ -31,31 +36,15 @@ const INJECTED_PREFIXES = [
   "[Request interrupted",
 ];
 
+const SYNTHETIC_MODEL = "<synthetic>";
 const DEFAULT_SESSION = "session";
 const DETECT_MAX_LINES = 50;
 const DETECT_MAX_CHARS = 1_000_000;
-
-const isRecord = (value: unknown): value is Json =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const str = (value: unknown): string | undefined =>
-  typeof value === "string" && value !== "" ? value : undefined;
 
 const isInjected = (text: string): boolean => {
   const head = text.trimStart();
   return INJECTED_PREFIXES.some((prefix) => head.startsWith(prefix));
 };
-
-/** Cuts at TOOL_TEXT_MAX without splitting a surrogate pair. */
-function toolEvent(kind: ToolEvent["kind"], name: string, text: string): ToolEvent {
-  if (text.length <= TOOL_TEXT_MAX) return { kind, name, text };
-  let end = TOOL_TEXT_MAX;
-  const last = text.charCodeAt(end - 1);
-  if (last >= 0xd800 && last <= 0xdbff) end -= 1;
-  return { kind, name, text: text.slice(0, end), truncated: true };
-}
-
-const counted = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`;
 
 interface OpenItem {
   prompt: string;
@@ -148,6 +137,8 @@ function parse(text: string): ParseResult {
     const item = session.open;
 
     if (record.type === "assistant") {
+      // Claude Code writes API errors and "No response requested." itself; the model did not.
+      if (message.model === SYNTHETIC_MODEL || record.isApiErrorMessage === true) continue;
       const model = str(message.model);
       if (model !== undefined) session.conversation.model ??= model;
       if (!item) continue;
@@ -214,27 +205,9 @@ function parse(text: string): ParseResult {
   }
 
   const warnings: ParseWarning[] = [];
-  if (badLines > 0) {
-    warnings.push({
-      code: "bad-record",
-      count: badLines,
-      message: `${counted(badLines, "line is", "lines are")} not a valid Claude Code record and ${badLines === 1 ? "was" : "were"} skipped.`,
-    });
-  }
-  if (skipped > 0) {
-    warnings.push({
-      code: "prompt-without-response",
-      count: skipped,
-      message: `${counted(skipped, "prompt has", "prompts have")} no response and ${skipped === 1 ? "was" : "were"} skipped.`,
-    });
-  }
-  if (images > 0) {
-    warnings.push({
-      code: "unsupported-content",
-      count: images,
-      message: `${counted(images, "image was", "images were")} left out because images cannot be shown.`,
-    });
-  }
+  if (badLines > 0) warnings.push(unreadableRecordWarning(badLines));
+  if (skipped > 0) warnings.push(promptWithoutResponseWarning(skipped));
+  if (images > 0) warnings.push(unsupportedContentWarning(images));
 
   const conversations = [...sessions.values()]
     .map((s) => s.conversation)

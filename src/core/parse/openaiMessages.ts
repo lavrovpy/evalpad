@@ -1,7 +1,14 @@
 // OpenAI-style chat records: message arrays, request/response envelopes and prompt/response
 // pairs, as one JSON document or as JSONL. Anthropic content blocks are accepted too.
-import { TOOL_TEXT_MAX } from "../../contracts/items";
 import type { Conversation, ItemDraft, ParseResult, ParseWarning, Parser, ToolEvent } from "../../contracts/items";
+import {
+  isRecord,
+  type Json,
+  promptWithoutResponseWarning,
+  toolEvent,
+  unreadableRecordWarning,
+  unsupportedContentWarning,
+} from "./shared";
 
 const HEAD_LENGTH = 20_000;
 
@@ -15,7 +22,6 @@ const PROMPT_KEYS = ["prompt", "input", "question", "query", "user", "instructio
 const RESPONSE_KEYS = ["response", "output", "answer", "completion", "assistant", "reply"];
 const ENVELOPE_RESPONSE_KEYS = ["response", "completion", "output"];
 
-type Json = Record<string, unknown>;
 type Kind = "system" | "user" | "assistant" | "tool";
 
 interface Message {
@@ -36,10 +42,6 @@ interface Out {
   systemIds: Map<string, string>;
 }
 
-function isRecord(value: unknown): value is Json {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function str(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
@@ -55,15 +57,6 @@ function firstString(record: Json, keys: string[]): string | undefined {
     if (value !== undefined) return value;
   }
   return undefined;
-}
-
-function makeEvent(kind: ToolEvent["kind"], name: string, text: string): ToolEvent {
-  if (text.length <= TOOL_TEXT_MAX) return { kind, name, text };
-  let cut = text.slice(0, TOOL_TEXT_MAX);
-  // A cut between the halves of a surrogate pair would leave a lone half in the text.
-  const last = cut.charCodeAt(cut.length - 1);
-  if (last >= 0xd800 && last <= 0xdbff) cut = cut.slice(0, -1);
-  return { kind, name, text: cut, truncated: true };
 }
 
 function jsonText(value: unknown): string {
@@ -95,11 +88,11 @@ function readContent(
       const name = str(part.name) ?? "";
       const id = str(part.id);
       if (id !== undefined) names.set(id, name);
-      events.push(makeEvent("call", name, jsonText(part.input)));
+      events.push(toolEvent("call", name, jsonText(part.input)));
     } else if (type === "tool_result") {
       const id = str(part.tool_use_id);
       const name = (id === undefined ? undefined : names.get(id)) ?? "";
-      events.push(makeEvent("result", name, readContent(part.content, out, names).text));
+      events.push(toolEvent("result", name, readContent(part.content, out, names).text));
     } else if (typeof part.text === "string" && (type === "" || TEXT_PART_TYPES.has(type))) {
       texts.push(part.text);
     } else {
@@ -126,10 +119,10 @@ function readToolCalls(raw: Json, names: Map<string, string>): ToolEvent[] {
     const name = str(fn.name) ?? "";
     const id = str(call.id);
     if (id !== undefined) names.set(id, name);
-    events.push(makeEvent("call", name, jsonText(fn.arguments)));
+    events.push(toolEvent("call", name, jsonText(fn.arguments)));
   }
   if (isRecord(raw.function_call)) {
-    events.push(makeEvent("call", str(raw.function_call.name) ?? "", jsonText(raw.function_call.arguments)));
+    events.push(toolEvent("call", str(raw.function_call.name) ?? "", jsonText(raw.function_call.arguments)));
   }
   return events;
 }
@@ -144,7 +137,7 @@ function readMessage(raw: unknown, out: Out, names: Map<string, string>): Messag
   if (kind === "tool") {
     const id = str(raw.tool_call_id);
     const name = (id === undefined ? undefined : names.get(id)) ?? str(raw.name) ?? "";
-    return { kind, text: "", events: [makeEvent("result", name, text)] };
+    return { kind, text: "", events: [toolEvent("result", name, text)] };
   }
   const message: Message = { kind, text, events: kind === "assistant" ? [...readToolCalls(raw, names), ...events] : events };
   if (model !== undefined && kind === "assistant") message.model = model;
@@ -347,10 +340,6 @@ function addValues(values: unknown[], out: Out): void {
   flush();
 }
 
-function plural(count: number, one: string, many: string): string {
-  return count === 1 ? one : many.replace("{n}", String(count));
-}
-
 function parse(text: string): ParseResult {
   const result: ParseResult = { format: "openai-messages", conversations: [], items: [], warnings: [] };
   const body = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
@@ -399,35 +388,9 @@ function parse(text: string): ParseResult {
   addValues(values, out);
 
   const warnings: ParseWarning[] = [];
-  if (out.bad > 0) {
-    warnings.push({
-      code: "bad-record",
-      message: plural(out.bad, "1 record could not be read and was skipped.", "{n} records could not be read and were skipped."),
-      count: out.bad,
-    });
-  }
-  if (out.unsupported > 0) {
-    warnings.push({
-      code: "unsupported-content",
-      message: plural(
-        out.unsupported,
-        "1 image, audio or other part cannot be shown and was left out.",
-        "{n} image, audio or other parts cannot be shown and were left out.",
-      ),
-      count: out.unsupported,
-    });
-  }
-  if (out.skipped > 0) {
-    warnings.push({
-      code: "prompt-without-response",
-      message: plural(
-        out.skipped,
-        "1 prompt had no response after it and was skipped.",
-        "{n} prompts had no response after them and were skipped.",
-      ),
-      count: out.skipped,
-    });
-  }
+  if (out.bad > 0) warnings.push(unreadableRecordWarning(out.bad));
+  if (out.unsupported > 0) warnings.push(unsupportedContentWarning(out.unsupported));
+  if (out.skipped > 0) warnings.push(promptWithoutResponseWarning(out.skipped));
   result.warnings.push(...warnings);
   return result;
 }
