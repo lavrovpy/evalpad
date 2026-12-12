@@ -26,7 +26,8 @@ export function Dialog({ open, title, onClose, children, footer, wide }: DialogP
   return (
     <dialog
       ref={ref}
-      className="dialog"
+      // Tailwind's reset sets margin 0 on every element, which pins a modal to the corner.
+      className="dialog m-auto"
       style={wide ? { width: "min(760px, calc(100vw - 32px))" } : undefined}
       aria-labelledby={titleId}
       onClose={onClose}
@@ -37,7 +38,8 @@ export function Dialog({ open, title, onClose, children, footer, wide }: DialogP
     >
       <div className="flex max-h-[calc(100vh-48px)] flex-col">
         <header className="flex items-center justify-between gap-4 px-5 pt-4 pb-3">
-          <h2 id={titleId} className="title text-lg">
+          {/* tokens.css sizes h2 outside any cascade layer, so the size needs the important flag. */}
+          <h2 id={titleId} className="title text-lg!">
             {title}
           </h2>
           <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label="Close" onClick={onClose}>

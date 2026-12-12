@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { APP_NAME } from "../brand";
 import type { ReviewAction } from "../contracts/review";
 import type { Session, SessionStore } from "../contracts/session";
 import { reduce } from "../core/review/reducer";
@@ -23,6 +24,36 @@ export interface SessionHandle {
 
 const SAVE_DELAY_MS = 200;
 
+const unsavedKey = (sessionId: string) => `${APP_NAME}:unsaved:${sessionId}`;
+
+/**
+ * A page that is being unloaded loses any IndexedDB write it starts, so a change made just
+ * before a reload or a closed tab would never reach the store. It is kept in localStorage,
+ * which writes at once, and the next load takes it back when it is not older than the store's.
+ */
+function stashUnsaved(session: Session): void {
+  try {
+    localStorage.setItem(unsavedKey(session.meta.id), JSON.stringify({ meta: session.meta, state: session.state }));
+  } catch {
+    /* storage full or blocked: the store's own write is the only attempt */
+  }
+}
+
+function takeUnsaved(loaded: Session): Session {
+  try {
+    const key = unsavedKey(loaded.meta.id);
+    const raw = localStorage.getItem(key);
+    if (raw === null) return loaded;
+    localStorage.removeItem(key);
+    const stashed = JSON.parse(raw) as Pick<Session, "meta" | "state">;
+    return stashed.meta.updatedAt >= loaded.meta.updatedAt
+      ? { ...loaded, meta: stashed.meta, state: stashed.state }
+      : loaded;
+  } catch {
+    return loaded;
+  }
+}
+
 export function useSession(store: SessionStore, sessionId: string): SessionHandle {
   const [status, setStatus] = useState<SessionStatus>("loading");
   const [session, setSession] = useState<Session | null>(null);
@@ -31,6 +62,8 @@ export function useSession(store: SessionStore, sessionId: string): SessionHandl
   // The latest session, readable from event handlers and timers without a stale closure.
   const latest = useRef<Session | null>(null);
   const dirty = useRef(false);
+  /** Writes started and not yet settled: an unload loses them too. */
+  const saving = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const flush = useCallback(() => {
@@ -41,13 +74,19 @@ export function useSession(store: SessionStore, sessionId: string): SessionHandl
     const current = latest.current;
     if (!current || !dirty.current) return;
     dirty.current = false;
-    store.saveState(current.meta, current.state).then(
-      () => setSaveError(null),
-      (error: unknown) => {
-        dirty.current = true;
-        setSaveError(error instanceof Error ? error.message : "The browser refused to save.");
-      },
-    );
+    saving.current += 1;
+    store
+      .saveState(current.meta, current.state)
+      .then(
+        () => setSaveError(null),
+        (error: unknown) => {
+          dirty.current = true;
+          setSaveError(error instanceof Error ? error.message : "The browser refused to save.");
+        },
+      )
+      .finally(() => {
+        saving.current -= 1;
+      });
   }, [store]);
 
   const commit = useCallback(
@@ -68,9 +107,14 @@ export function useSession(store: SessionStore, sessionId: string): SessionHandl
     store.load(sessionId).then(
       (loaded) => {
         if (cancelled) return;
-        latest.current = loaded;
-        setSession(loaded);
-        setStatus(loaded ? "ready" : "missing");
+        const restored = loaded ? takeUnsaved(loaded) : null;
+        latest.current = restored;
+        setSession(restored);
+        setStatus(restored ? "ready" : "missing");
+        if (restored !== loaded) {
+          dirty.current = true;
+          flush();
+        }
       },
       () => {
         if (!cancelled) setStatus("error");
@@ -83,14 +127,18 @@ export function useSession(store: SessionStore, sessionId: string): SessionHandl
   }, [store, sessionId, flush]);
 
   useEffect(() => {
+    const leave = () => {
+      if (latest.current && (dirty.current || saving.current > 0)) stashUnsaved(latest.current);
+      flush();
+    };
     const onHide = () => {
-      if (document.visibilityState === "hidden") flush();
+      if (document.visibilityState === "hidden") leave();
     };
     document.addEventListener("visibilitychange", onHide);
-    window.addEventListener("pagehide", flush);
+    window.addEventListener("pagehide", leave);
     return () => {
       document.removeEventListener("visibilitychange", onHide);
-      window.removeEventListener("pagehide", flush);
+      window.removeEventListener("pagehide", leave);
     };
   }, [flush]);
 
