@@ -3,6 +3,7 @@
 // list, a code fence) can escape into the document's own structure.
 
 import type {
+  EarlierTurn,
   EvalCase,
   Evidence,
   EvidenceComment,
@@ -29,6 +30,12 @@ const RANKED_BY_WORDS = {
 
 /** System prompts hold the rules a fix usually goes into, so they get more room than a message. */
 export const SYSTEM_PROMPT_CLIP = 4000;
+
+/**
+ * A long chat must not bury the bad answer, so the evidence quotes only the turns just
+ * before it. The JSON export's eval cases carry every earlier turn.
+ */
+export const EARLIER_TURNS_QUOTED = 3;
 
 /** `recheck` is set when the labels changed after the model wrote: what the second check removed. */
 type Written = { model: string; check: DraftCheck; recheck?: DraftCheck };
@@ -218,12 +225,46 @@ function itemBlocks(
       blocks.push(`System prompt: the same as #${first}.`);
     }
   }
+  blocks.push(...earlierBlocks(item.earlier ?? [], clipAt));
   blocks.push("**Prompt:**", quote(item.prompt, clipAt));
   blocks.push("**Response:**", quote(item.response, clipAt));
   for (const comment of item.comments) blocks.push(...commentBlocks(comment));
   // A labelled quote, not a bullet: a bullet here would join the last comment's list.
   if (item.note) blocks.push("**Reviewer's note:**", quote(item.note));
   return blocks;
+}
+
+/** The turns before an item, numbered as they are in its conversation. */
+function earlierBlocks(earlier: EarlierTurn[], clipAt: number): string[] {
+  if (earlier.length === 0) return [];
+  const leftOut = Math.max(0, earlier.length - EARLIER_TURNS_QUOTED);
+  return [
+    "**Earlier in this conversation (context, not judged in this item):**",
+    ...(leftOut > 0
+      ? [
+          `${leftOut === 1 ? "The first turn is" : `The first ${leftOut} turns are`} left out: only the last ${EARLIER_TURNS_QUOTED} before this item are quoted.`,
+        ]
+      : []),
+    ...earlier.slice(leftOut).flatMap((turn, i) => {
+      const n = leftOut + i + 1;
+      return [
+        `Turn ${n}, prompt:`,
+        quote(turn.prompt, clipAt),
+        `Turn ${n}, response:`,
+        quote(turn.response, clipAt),
+      ];
+    }),
+  ];
+}
+
+/** Says where the turns before a case's input are. They are quoted once, in the evidence. */
+function replayLine(item: number, before: number): string {
+  const lead = `This input is turn ${before + 1} of its conversation, so a replay sends`;
+  if (before === 1) return `${lead} the turn before it first: it is quoted under #${item} in the evidence.`;
+  const turns = `${lead} the ${before} turns before it first, in order:`;
+  return before <= EARLIER_TURNS_QUOTED
+    ? `${turns} they are quoted under #${item} in the evidence.`
+    : `${turns} the evidence under #${item} quotes only the last ${EARLIER_TURNS_QUOTED} of them, and the JSON export carries all ${before} in this case's \`earlier\` field.`;
 }
 
 function commentBlocks(comment: EvidenceComment): string[] {
@@ -280,6 +321,7 @@ function evalCasesSection(
       ].join("\n"),
     );
     blocks.push("**Input:**", quote(c.input, clipAt));
+    if (c.earlier && c.earlier.length > 0) blocks.push(replayLine(c.fromItem, c.earlier.length));
     if (c.system !== undefined) {
       const quotedAt = systemFirstSeen.get(c.system);
       if (quotedAt === undefined) blocks.push("**System prompt:**", quote(c.system, SYSTEM_PROMPT_CLIP));

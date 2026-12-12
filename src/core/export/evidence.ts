@@ -12,6 +12,7 @@ import type { Item } from "../../contracts/items";
 import type { Comment, Review, ReviewCounts, TagDef, Verdict } from "../../contracts/review";
 import type { Session } from "../../contracts/session";
 import { hashText } from "../hash";
+import { conversationIndex, placeInConversation, type ConversationIndex } from "../session/conversation";
 
 export function buildEvidence(session: Session): Evidence {
   const { corpus, state, meta } = session;
@@ -25,6 +26,7 @@ export function buildEvidence(session: Session): Evidence {
   };
   const bad: EvidenceItem[] = [];
   const goodWithNotes: EvidenceItem[] = [];
+  const conversations = conversationIndex(corpus.items);
   // Patterns group by tag id, not name: a rename can leave two tags with one name.
   const itemsByTag = new Map<string, number[]>();
 
@@ -40,12 +42,12 @@ export function buildEvidence(session: Session): Evidence {
     if (review.comments.length > 0 || note !== undefined) counts.commented++;
 
     if (verdict === "bad") {
-      bad.push(evidenceItem(session, item, review, "bad"));
+      bad.push(evidenceItem(session, conversations, item, review, "bad"));
       for (const tagId of new Set(review.tags)) {
         itemsByTag.set(tagId, [...(itemsByTag.get(tagId) ?? []), item.n]);
       }
     } else if (verdict === "good" && (review.comments.length > 0 || note !== undefined)) {
-      goodWithNotes.push(evidenceItem(session, item, review, "good"));
+      goodWithNotes.push(evidenceItem(session, conversations, item, review, "good"));
     }
   }
 
@@ -84,14 +86,16 @@ export function notesWithoutVerdict(session: Session): number[] {
 /**
  * A fingerprint of what instructions are written from. Times, ids of comments and the
  * queue view are left out, so relabelling the same way gives the same hash and saved
- * model instructions stay fresh.
+ * model instructions stay fresh. The earlier turns are left out too: the model that writes
+ * instructions is not sent them, and a review labelled before the export carried them
+ * keeps its hash.
  */
 export function evidenceHash(evidence: Evidence): string {
   return hashText(
     stableJson({
       target: evidence.target ?? null,
       patterns: evidence.patterns,
-      bad: evidence.bad,
+      bad: evidence.bad.map(({ earlier: _earlier, ...hashed }) => hashed),
     }),
   );
 }
@@ -121,6 +125,7 @@ export function sortedComments(review: Review): Comment[] {
 
 function evidenceItem(
   session: Session,
+  conversations: ConversationIndex,
   item: Item,
   review: Review,
   verdict: Verdict,
@@ -129,6 +134,10 @@ function evidenceItem(
     ? session.corpus.conversations[item.conversationId]
     : undefined;
   const note = noteOf(review);
+  const earlier = placeInConversation(conversations, item).earlier.map(({ prompt, response }) => ({
+    prompt,
+    response,
+  }));
   return {
     n: item.n,
     id: item.id,
@@ -140,6 +149,7 @@ function evidenceItem(
     comments: sortedComments(review).map((c) => evidenceComment(item, c)),
     ...(conversation?.title ? { conversationTitle: conversation.title } : {}),
     ...(conversation?.system ? { system: conversation.system } : {}),
+    ...(earlier.length > 0 ? { earlier } : {}),
   };
 }
 

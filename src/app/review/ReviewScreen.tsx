@@ -11,6 +11,7 @@ import type { Comment, ReviewAction, ReviewState, TagDef } from "../../contracts
 import { makeComment } from "../../core/review/anchor";
 import { reduce } from "../../core/review/reducer";
 import { countReviews, nextId, prevId, reviewOf, visibleIds } from "../../core/review/selectors";
+import { conversationIndex, placeInConversation } from "../../core/session/conversation";
 import { useToast } from "../../ui/Toast";
 import { useApp } from "../AppContext";
 import { newId, now } from "../ids";
@@ -18,7 +19,6 @@ import { navigate } from "../route";
 import { useSessionApi } from "../SessionContext";
 import { canForbid } from "./commentScope";
 import type { CommentDraft } from "./Comments";
-import { conversationIndex, placeInConversation } from "./conversation";
 import { DecisionRail } from "./DecisionRail";
 import { readDrafts, withDraft, withoutDraft, writeDrafts, type Draft, type Drafts } from "./drafts";
 import { readGuideOpen, writeGuideOpen } from "./guideState";

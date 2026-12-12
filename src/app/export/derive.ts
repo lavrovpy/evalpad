@@ -5,7 +5,7 @@
 import type { EvalCase, Evidence, Instruction, ModelInstructions } from "../../contracts/export";
 import type { DraftCheck } from "../../contracts/llm";
 import type { Session } from "../../contracts/session";
-import { recheckInstructions } from "../../core/export/modelInstructions";
+import { recheckInstructions, withEarlierTurns } from "../../core/export/modelInstructions";
 import { templateEvalCases, templateInstructions } from "../../core/export/template";
 
 export interface FailureRow {
@@ -112,7 +112,7 @@ export function exportContent(input: {
   if (!stale) {
     return {
       instructions: model.instructions,
-      evalCases: model.evalCases,
+      evalCases: withEarlierTurns(model.evalCases, evidence),
       written: { model: model.model, check: model.check },
     };
   }

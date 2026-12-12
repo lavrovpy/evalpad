@@ -58,6 +58,7 @@ export function templateEvalCases(evidence: Evidence): EvalCase[] {
       fromItem: item.n,
       tags: [...item.tags],
       input: item.prompt,
+      ...(item.earlier ? { earlier: item.earlier } : {}),
       ...(item.system !== undefined ? { system: item.system } : {}),
       intent: templateIntent(item, evidence),
       must: suggestions.map((s) => `Says something to the effect of ${asExample(s)}.`),

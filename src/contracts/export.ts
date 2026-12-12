@@ -18,6 +18,12 @@ export interface EvidenceComment {
   orphaned?: boolean;
 }
 
+/** One exchange that came before an item in its conversation. */
+export interface EarlierTurn {
+  prompt: string;
+  response: string;
+}
+
 export interface EvidenceItem {
   n: number;
   id: string;
@@ -30,6 +36,11 @@ export interface EvidenceItem {
   comments: EvidenceComment[];
   conversationTitle?: string;
   system?: string;
+  /**
+   * The exchanges before this one in its conversation, oldest first. Absent for a first
+   * turn and for an item with no conversation.
+   */
+  earlier?: EarlierTurn[];
 }
 
 /** One failure tag with the items that carry it. */
@@ -86,6 +97,8 @@ export interface EvalCase {
   tags: string[];
   /** The item's prompt, verbatim. */
   input: string;
+  /** The exchanges that come before `input` in its conversation, oldest first. A replay sends them first. */
+  earlier?: EarlierTurn[];
   system?: string;
   /** What a good answer does, as an intent for a judge. */
   intent: string;

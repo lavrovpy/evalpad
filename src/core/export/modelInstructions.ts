@@ -134,6 +134,7 @@ export function checkDraft(
       fromItem: item.n,
       tags: [...item.tags],
       input: item.prompt,
+      ...(item.earlier ? { earlier: item.earlier } : {}),
       ...(item.system !== undefined ? { system: item.system } : {}),
       intent: proposed.intent.trim() || templateIntent(item, evidence),
       must: nonEmpty(proposed.must),
@@ -198,12 +199,31 @@ export async function writeInstructions(
     model: response.model,
     writtenAt: opts.now,
     instructions,
-    evalCases,
+    // What this returns is saved with the review state, which is written again on every
+    // label: the earlier turns of a long chat would be in it once per bad item.
+    evalCases: evalCases.map(({ earlier: _earlier, ...saved }) => saved),
     check,
     evidenceHash: evidenceHash(evidence),
   };
 }
 
+/**
+ * Saved eval cases with the turns before each input, read from the evidence as it is now.
+ * They are never saved with the cases, and cases written before the export carried earlier
+ * turns have none.
+ */
+export function withEarlierTurns(cases: EvalCase[], evidence: Evidence): EvalCase[] {
+  const bad = new Map(evidence.bad.map((b) => [b.n, b]));
+  return cases.map(({ id, fromItem, tags, input, earlier: _saved, ...rest }) => {
+    const earlier = bad.get(fromItem)?.earlier;
+    return { id, fromItem, tags, input, ...(earlier ? { earlier } : {}), ...rest };
+  });
+}
+
+/**
+ * Every field is listed by hand: the README and the sentence next to the button say what is
+ * sent. The turns before a bad item are not, though the export carries them.
+ */
 function reviewPayload(evidence: Evidence) {
   // A session usually shares one system prompt: send each distinct one once, with the
   // items it applies to, instead of once per item.

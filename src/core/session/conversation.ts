@@ -1,5 +1,5 @@
-// An item's place in its conversation: the turns before it, shown as context, and
-// "turn X of Y" in the header.
+// An item's place in its conversation: the turns before it, which the review screen shows
+// as context and the export carries, and "turn X of Y" in the header.
 
 import type { Item } from "../../contracts/items";
 
