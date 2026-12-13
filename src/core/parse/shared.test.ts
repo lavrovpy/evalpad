@@ -7,10 +7,10 @@ import { csvParser } from "./csv";
 import { openaiMessagesParser } from "./openaiMessages";
 import { plainTextParser } from "./plainText";
 
-const claudeLine = (type: "user" | "assistant", text: string, n: number) =>
+const claudeLine = (type: "user" | "assistant", text: string, n: number, sessionId = "s") =>
   JSON.stringify({
     type,
-    sessionId: "s",
+    sessionId,
     uuid: `u${String(n)}`,
     message: { role: type, model: "m", content: text },
   });
@@ -34,7 +34,10 @@ function chatgptConversation(texts: string[]): string {
   return JSON.stringify([{ mapping, current_node: `n${String(texts.length - 1)}` }]);
 }
 
-/** One answered prompt followed by `unanswered` prompts that got no response, in each format. */
+/**
+ * One answered prompt followed by `unanswered` prompts that got no response, in each format.
+ * Unanswered prompts in a row join the next prompt, so several are spread over conversations.
+ */
 const FORMATS: { name: string; parse: (unanswered: number) => ParseResult }[] = [
   {
     name: "Claude Code",
@@ -43,7 +46,7 @@ const FORMATS: { name: string; parse: (unanswered: number) => ParseResult }[] = 
         [
           claudeLine("user", "q0", 0),
           claudeLine("assistant", "a0", 1),
-          ...Array.from({ length: n }, (_, i) => claudeLine("user", `q${String(i + 1)}`, i + 2)),
+          ...Array.from({ length: n }, (_, i) => claudeLine("user", `q${String(i + 1)}`, i + 2, `s${String(i + 1)}`)),
         ].join("\n"),
       ),
   },
@@ -101,7 +104,8 @@ describe("the warning for a prompt with no response", () => {
     });
   });
 
-  it.each(FORMATS.filter((f) => f.name !== "OpenAI messages"))(
+  // Plain text is one conversation, so it holds at most one prompt left without an answer.
+  it.each(FORMATS.filter((f) => f.name !== "OpenAI messages" && f.name !== "plain text"))(
     "$name says it in the same words for several prompts",
     ({ parse }) => {
       const warning = parse(2).warnings.find((w) => w.code === "prompt-without-response");

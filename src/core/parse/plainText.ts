@@ -146,11 +146,13 @@ function parse(text: string): ParseResult {
   const items: ItemDraft[] = [];
   let skipped = 0;
   let open: { prompt: string; responses: string[] } | undefined;
+  // A message with no answer before the next one is part of what the next answer replies to.
+  let unanswered: string | undefined;
 
   const close = () => {
     if (!open) return;
     if (open.responses.length === 0) {
-      skipped += 1;
+      unanswered = open.prompt;
     } else {
       items.push({
         prompt: open.prompt,
@@ -168,12 +170,16 @@ function parse(text: string): ParseResult {
       if (open === undefined && items.length === 0 && body !== "") system.push(body);
     } else if (turn.role === "prompt") {
       close();
-      if (body !== "") open = { prompt: body, responses: [] };
+      if (body !== "") {
+        open = { prompt: unanswered === undefined ? body : `${unanswered}\n\n${body}`, responses: [] };
+        unanswered = undefined;
+      }
     } else if (open && body !== "") {
       open.responses.push(body);
     }
   }
   close();
+  if (unanswered !== undefined) skipped += 1;
 
   if (items.length === 0) return none;
 

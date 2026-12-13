@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { DraftCheck } from "../../contracts/llm";
-import { checkLines, itemRefs, recipientOf, sizeLine } from "./wording";
+import { checkLines, itemRefs, recheckLine, recipientOf, sizeLine } from "./wording";
 
 const CHECKED =
   "The app checked every citation against your review, and every forbidden string against its item's response.";
@@ -42,18 +42,18 @@ describe("what the app checked in a model's draft", () => {
       checkLines(check({ droppedCitations: 2, droppedInstructions: 1, droppedForbidden: 3, droppedCases: 1 })),
     ).toEqual([
       CHECKED,
-      "Removed because they did not match the review: 2 citations, 1 instruction, 3 forbidden strings and 1 eval case.",
+      "Removed because they did not pass the check: 2 citations, 1 instruction, 3 forbidden strings and 1 eval case.",
     ]);
     expect(checkLines(check({ droppedForbidden: 2 }))).toEqual([
       CHECKED,
-      "Removed because they did not match the review: 2 forbidden strings.",
+      "Removed because they did not pass the check: 2 forbidden strings.",
     ]);
   });
 
   it("speaks of one removal in the singular", () => {
     expect(checkLines(check({ droppedCitations: 1 }))).toEqual([
       CHECKED,
-      "Removed because it did not match the review: 1 citation.",
+      "Removed because it did not pass the check: 1 citation.",
     ]);
   });
 });
@@ -78,6 +78,16 @@ describe("who a model call goes to", () => {
     );
     expect(recipientOf({ kind: "openai-compatible", apiKey: "k", model: "m", baseUrl: "not a url" })).toBe(
       "the endpoint in your settings",
+    );
+  });
+});
+
+describe("recheckLine", () => {
+  it("says what the check against changed labels removed, or that it removed nothing", () => {
+    const none = { droppedCitations: 0, droppedInstructions: 0, droppedForbidden: 0, droppedCases: 0 };
+    expect(recheckLine(none)).toBe("nothing more was removed.");
+    expect(recheckLine({ ...none, droppedCitations: 1, droppedCases: 2 })).toBe(
+      "it removed 1 citation and 2 eval cases.",
     );
   });
 });

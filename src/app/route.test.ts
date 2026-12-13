@@ -15,6 +15,10 @@ describe("routes", () => {
     expect(parseRoute("#/s")).toEqual({ screen: "home" });
   });
 
+  it("sends a link with a broken escape to the home screen instead of throwing", () => {
+    expect(parseRoute("#/s/%E0%A4%A")).toEqual({ screen: "home" });
+  });
+
   it("writes a hash that reads back to the same route", () => {
     for (const route of [
       { screen: "home" } as const,

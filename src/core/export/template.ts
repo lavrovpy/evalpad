@@ -76,12 +76,11 @@ export function reviewerForbidden(item: EvidenceItem): string[] {
   );
 }
 
+export const NO_TARGET = "The reviewer did not say where this lives.";
+
 /** Where the change goes: the reviewer's own description, or a plain statement that there is none. */
 export function locationOf(evidence: Evidence): string {
-  return (
-    evidence.target ??
-    "The reviewer did not say where this lives. Find the prompt or code that produced these answers."
-  );
+  return evidence.target ?? `${NO_TARGET} Find the prompt or code that produced these answers.`;
 }
 
 export function caseId(n: number): string {

@@ -12,10 +12,20 @@ export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   const [head, id, tail] = parts;
   if (head === "s" && id) {
-    const sessionId = decodeURIComponent(id);
+    const sessionId = decoded(id);
+    if (sessionId === undefined) return { screen: "home" };
     return tail === "export" ? { screen: "export", sessionId } : { screen: "review", sessionId };
   }
   return { screen: "home" };
+}
+
+/** A hand-edited link can hold a broken escape such as "%E0%A4%A", which decodeURIComponent throws on. */
+function decoded(part: string): string | undefined {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return undefined;
+  }
 }
 
 export function hrefFor(route: Route): string {

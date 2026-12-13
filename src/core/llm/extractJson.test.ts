@@ -21,6 +21,19 @@ describe("extractJson", () => {
     expect(extractJson(text)).toEqual({ a: 2 });
   });
 
+  it("takes an object over a bracketed list that comes before it in the prose", () => {
+    expect(extractJson('Items [1, 2]: {"items": [{"n": 1}]}')).toEqual({ items: [{ n: 1 }] });
+  });
+
+  it("takes an object in the prose over a list in a code fence before it", () => {
+    expect(extractJson('```json\n[1, 2]\n```\nThe reply: {"items": []}')).toEqual({ items: [] });
+  });
+
+  it("does not take braces inside a list's string, or an object inside a list, as the reply", () => {
+    expect(extractJson('["literal {}"] The reply: {"items": []}')).toEqual({ items: [] });
+    expect(extractJson('[{"a": 1}]')).toEqual([{ a: 1 }]);
+  });
+
   it("finds the first balanced object in prose", () => {
     expect(extractJson('Sure! {"verdict": "bad", "n": 3} Hope that helps.')).toEqual({
       verdict: "bad",

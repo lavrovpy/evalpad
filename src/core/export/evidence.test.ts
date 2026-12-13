@@ -4,7 +4,7 @@ import type { Conversation, Item } from "../../contracts/items";
 import type { Comment, QueueView, Ranking, Review, TagDef } from "../../contracts/review";
 import type { Session } from "../../contracts/session";
 import { initialReviewState } from "../review/initialState";
-import { buildEvidence, evidenceHash, notesWithoutVerdict } from "./evidence";
+import { buildEvidence, evidenceHash } from "./evidence";
 
 // An invented support assistant for an invented bike shop, Larkspur Cycles.
 
@@ -352,27 +352,6 @@ describe("buildEvidence", () => {
   });
 });
 
-describe("notesWithoutVerdict", () => {
-  it("names the items whose comments or note the Markdown leaves out because they have no verdict", () => {
-    const s = shopSession();
-    s.state.reviews["item-1"] = {
-      tags: [],
-      comments: [comment(TUBE_RESPONSE, "9 euros", "Price is 11 now.")],
-    };
-
-    // #1 is unlabelled with a comment, #5 is set aside with a note; #2 to #4 have verdicts.
-    expect(notesWithoutVerdict(s)).toEqual([1, 5]);
-    expect(buildEvidence(s).bad.map((b) => b.n)).toEqual([2, 3, 4]);
-    expect(buildEvidence(s).goodWithNotes).toEqual([]);
-  });
-
-  it("ignores an unlabelled item with a blank note and no comment", () => {
-    const s = session({ items: [item(1, "a", "b")], reviews: { "item-1": { tags: [], comments: [], note: "  " } } });
-
-    expect(notesWithoutVerdict(s)).toEqual([]);
-  });
-});
-
 describe("evidenceHash", () => {
   it("is the same for two reviews with the same labels made at other times", () => {
     const later = shopSession();
@@ -397,8 +376,29 @@ describe("evidenceHash", () => {
   });
 
   it("keeps the hash a review had before the export carried earlier turns, so instructions saved then stay fresh", () => {
-    // #2 of the shop session is the second turn of its conversation.
-    expect(evidenceHash(buildEvidence(shopSession()))).toBe("18fi335zufp");
+    // #2 of the shop session is the second turn of its conversation. Its good items carry
+    // notes, which count since; without them the hash is the one saved before.
+    expect(evidenceHash({ ...buildEvidence(shopSession()), goodWithNotes: [] })).toBe("18fi335zufp");
+  });
+
+  it("counts only the good items the model is sent, and none under the version-1 rule", () => {
+    const evidence = buildEvidence(shopSession());
+    const [first] = evidence.goodWithNotes;
+    if (!first) throw new Error("the shop session has a good item with a note");
+    const five = Array.from({ length: 5 }, (_, i) => ({ ...first, n: 100 + i }));
+    const withSixth = (note: string) => ({ ...evidence, goodWithNotes: [...five, { ...first, n: 200, note }] });
+
+    expect(evidenceHash(withSixth("one"))).toBe(evidenceHash(withSixth("two")));
+    expect(evidenceHash(evidence, 1)).toBe(evidenceHash({ ...evidence, goodWithNotes: [] }));
+  });
+
+  it("changes when the note or a comment on a good item changes, since both are sent to the model", () => {
+    const evidence = buildEvidence(shopSession());
+    const [first] = evidence.goodWithNotes;
+    if (!first) throw new Error("the shop session has a good item with a note");
+    const renoted = { ...evidence, goodWithNotes: [{ ...first, note: "Too short: it skipped the caveat." }] };
+
+    expect(evidenceHash(renoted)).not.toBe(evidenceHash(evidence));
   });
 
   it("changes when a verdict, a tag, a fix, a comment or a note of a bad item changes", () => {

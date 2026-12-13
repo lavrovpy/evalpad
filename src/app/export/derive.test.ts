@@ -132,6 +132,13 @@ describe("which instructions the export uses", () => {
     });
   });
 
+  it("judges instructions saved under an older fingerprint rule by that rule's hash", () => {
+    expect(pickSource({ model: model("h1"), currentHash: "h2", modelRuleHash: "h1", choice: null })).toEqual({
+      source: "model",
+      stale: false,
+    });
+  });
+
   it("falls back to the reviewer's words when the evidence changed since the model wrote", () => {
     expect(pickSource({ model: model("h1"), currentHash: "h2", choice: null })).toEqual({
       source: "reviewer",

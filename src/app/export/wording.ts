@@ -16,19 +16,33 @@ export function sizeLine(characters: number): string {
 export function checkLines(check: DraftCheck): string[] {
   const checked =
     "The app checked every citation against your review, and every forbidden string against its item's response.";
+  const parts = removedParts(check);
+  if (parts.length === 0) return [checked, "All of them matched."];
+  const total = totalRemoved(check);
+  return [
+    checked,
+    `Removed because ${total === 1 ? "it" : "they"} did not pass the check: ${listOf(parts)}.`,
+  ];
+}
+
+/** What a second check, against labels changed since the model wrote, removed. */
+export function recheckLine(check: DraftCheck): string {
+  const parts = removedParts(check);
+  return parts.length === 0 ? "nothing more was removed." : `it removed ${listOf(parts)}.`;
+}
+
+function removedParts(check: DraftCheck): string[] {
   const removed = [
     [check.droppedCitations, "citation"],
     [check.droppedInstructions, "instruction"],
     [check.droppedForbidden, "forbidden string"],
     [check.droppedCases, "eval case"],
   ] as const;
-  const parts = removed.filter(([count]) => count > 0).map(([count, noun]) => counted(count, noun));
-  if (parts.length === 0) return [checked, "All of them matched."];
-  const total = removed.reduce((sum, [count]) => sum + count, 0);
-  return [
-    checked,
-    `Removed because ${total === 1 ? "it" : "they"} did not match the review: ${listOf(parts)}.`,
-  ];
+  return removed.filter(([count]) => count > 0).map(([count, noun]) => counted(count, noun));
+}
+
+function totalRemoved(check: DraftCheck): number {
+  return check.droppedCitations + check.droppedInstructions + check.droppedForbidden + check.droppedCases;
 }
 
 /** Who receives the text a model call sends, in words for the sentence next to the button. */

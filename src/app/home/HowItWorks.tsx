@@ -99,7 +99,8 @@ function Privacy() {
         <p className="home-prose">
           With a key, three features send text from this page straight to the provider you chose: finding prompts in a
           layout the app does not know sends the pasted text; ranking sends the first 300 items, shortened; writing
-          instructions sends the bad items with your labels and comments. The key is kept in this browser’s local
+          instructions sends the bad items with your labels and comments, the system prompts of their chats, where the
+          prompt lives, and your notes and comments on up to 5 good items. The key is kept in this browser’s local
           storage.
         </p>
       </div>

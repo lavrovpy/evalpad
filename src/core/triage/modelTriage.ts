@@ -7,6 +7,7 @@ import type { JsonSchema, LlmClient, TriageProgress } from "../../contracts/llm"
 import { LlmError } from "../../contracts/llm";
 import type { RankEntry, Ranking } from "../../contracts/review";
 import type { Corpus } from "../../contracts/session";
+import { headOf, tailOf } from "../text";
 import { nextInConversation } from "./signals";
 
 const DEFAULT_LIMIT = 300;
@@ -56,19 +57,20 @@ const SCHEMA: JsonSchema = {
 
 function clipResponse(response: string): string {
   if (response.length <= RESPONSE_WHOLE_MAX) return response;
-  const hidden = response.length - RESPONSE_HEAD - RESPONSE_TAIL;
-  return `${response.slice(0, RESPONSE_HEAD)}\n[... ${hidden} characters hidden ...]\n${response.slice(-RESPONSE_TAIL)}`;
+  const head = headOf(response, RESPONSE_HEAD);
+  const tail = tailOf(response, RESPONSE_TAIL);
+  return `${head}\n[... ${response.length - head.length - tail.length} characters hidden ...]\n${tail}`;
 }
 
 function describeItem(item: Item, following: Item | undefined): string {
   const lines = [
     `### Item ${item.n}`,
     "Prompt:",
-    item.prompt.slice(0, PROMPT_MAX),
+    headOf(item.prompt, PROMPT_MAX),
     "Response:",
     clipResponse(item.response),
   ];
-  if (following) lines.push("The user's next message:", following.prompt.slice(0, NEXT_MAX));
+  if (following) lines.push("The user's next message:", headOf(following.prompt, NEXT_MAX));
   return lines.join("\n");
 }
 
@@ -96,10 +98,19 @@ function readEntries(value: unknown, batch: Item[]): Map<string, RankEntry> {
 export async function rankWithModel(
   corpus: Corpus,
   client: LlmClient,
-  opts: { now: string; limit?: number; signal?: AbortSignal; onProgress?: (p: TriageProgress) => void },
+  opts: {
+    now: string;
+    limit?: number;
+    /** Items whose prompt may go as an item's next message. Default: the items being ranked. */
+    nextAllowed?: ReadonlySet<string>;
+    signal?: AbortSignal;
+    onProgress?: (p: TriageProgress) => void;
+  },
 ): Promise<Ranking> {
   const taken = [...corpus.items].sort((a, b) => a.n - b.n).slice(0, opts.limit ?? DEFAULT_LIMIT);
-  const next = nextInConversation(corpus.items);
+  // The button says only the first items are sent, so a next message past the limit is not.
+  const allowed = opts.nextAllowed ?? new Set(taken.map((item) => item.id));
+  const next = new Map([...nextInConversation(corpus.items)].filter(([, following]) => allowed.has(following.id)));
   const batches: Item[][] = [];
   for (let i = 0; i < taken.length; i += BATCH_SIZE) batches.push(taken.slice(i, i + BATCH_SIZE));
 

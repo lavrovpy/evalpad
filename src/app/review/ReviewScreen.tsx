@@ -303,9 +303,13 @@ export function ReviewScreen() {
     if (item) perform({ type: "toggleTag", itemId: item.id, tagId: tag.id, at: now() });
   };
 
+  // The reducer moves or clears the queue's tag filter as part of the undoable step.
+  const renameTag = (tag: TagDef, name: string) => {
+    perform({ type: "renameTag", tagId: tag.id, name, at: now() });
+  };
+
   const deleteTag = (tag: TagDef) => {
     perform({ type: "deleteTag", tagId: tag.id, at: now() });
-    if (state.view.tag === tag.id) dispatch({ type: "setView", view: { tag: null } });
   };
 
   // --- Keyboard ----------------------------------------------------------------------------
@@ -553,10 +557,7 @@ export function ReviewScreen() {
               onPark={(parked) => perform({ type: "park", itemId: item.id, parked, at: now() })}
               onToggleTag={toggleTag}
               onCreateTag={(name) => perform({ type: "createTag", tagId: newId(), name, itemId: item.id, at: now() })}
-              onRenameTag={(tag, name) => {
-                const before = state;
-                return perform({ type: "renameTag", tagId: tag.id, name, at: now() }) !== before;
-              }}
+              onRenameTag={renameTag}
               onDeleteTag={deleteTag}
               onNote={(note) => dispatch({ type: "setNote", itemId: item.id, note, at: now() })}
             />

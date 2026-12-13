@@ -7,7 +7,6 @@ import type { Session } from "../contracts/session";
 export interface SessionApi {
   session: Session;
   dispatch(action: ReviewAction): void;
-  rename(name: string): void;
 }
 
 const SessionContext = createContext<SessionApi | null>(null);

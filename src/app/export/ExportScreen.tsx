@@ -44,7 +44,11 @@ export function ExportScreen() {
   const stats = useMemo(() => exportStats(session, evidence), [session, evidence]);
 
   const model = session.state.modelInstructions;
-  const { source, stale } = pickSource({ model, currentHash, choice });
+  const modelRuleHash = useMemo(
+    () => (model ? evidenceHash(evidence, model.evidenceHashVersion ?? 1) : undefined),
+    [evidence, model],
+  );
+  const { source, stale } = pickSource({ model, currentHash, ...(modelRuleHash ? { modelRuleHash } : {}), choice });
   const content = useMemo(() => exportContent({ evidence, model, source, stale }), [evidence, model, source, stale]);
 
   const markdown = useMemo(
@@ -53,10 +57,10 @@ export function ExportScreen() {
         evidence,
         instructions: content.instructions,
         evalCases: content.evalCases,
-        options: { ...DEFAULT_MARKDOWN_OPTIONS, includeEvalCases, exportedAt },
+        options: { ...DEFAULT_MARKDOWN_OPTIONS, includeEvalCases },
         written: content.written,
       }),
-    [evidence, content, includeEvalCases, exportedAt],
+    [evidence, content, includeEvalCases],
   );
   // Built when a JSON button asks for it, not on every render: each eval case repeats the
   // turns before its input, so for a long chat this text runs to many megabytes.
@@ -124,6 +128,7 @@ export function ExportScreen() {
             model={model}
             source={source}
             stale={stale}
+            recheck={content.written?.recheck}
             onChoose={(picked) => setChoice({ source: picked, atHash: currentHash })}
             provider={provider}
             hasBad={evidence.bad.length > 0}

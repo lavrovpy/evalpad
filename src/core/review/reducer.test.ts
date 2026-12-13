@@ -230,17 +230,66 @@ describe("createTag", () => {
 });
 
 describe("renameTag and setTagFix", () => {
-  it("renames a tag to a trimmed name, and refuses an empty name or another tag's name", () => {
+  it("renames a tag to a trimmed name, and refuses an empty name", () => {
     const state = withTags(WRONG_LANG, UNSAFE);
     const renamed = reduce(state, { type: "renameTag", tagId: "t-lang", name: " Replied in English ", at: T2 });
     expect(renamed.tags[0]).toEqual({ ...WRONG_LANG, name: "Replied in English" });
     expect(last(renamed.undo)?.label).toBe("Renamed tag to “Replied in English”");
 
     expect(reduce(state, { type: "renameTag", tagId: "t-lang", name: "  ", at: T2 })).toBe(state);
-    expect(reduce(state, { type: "renameTag", tagId: "t-lang", name: "unsafe ADVICE", at: T2 })).toBe(state);
     expect(reduce(state, { type: "renameTag", tagId: "t-lang", name: "wrong language", at: T2 }).tags[0]?.name).toBe(
       "wrong language",
     );
+  });
+
+  it("merges a tag renamed to another tag's name into that tag, as one undoable step", () => {
+    const state = run(
+      withTags(WRONG_LANG, UNSAFE),
+      { type: "toggleTag", itemId: "i1", tagId: "t-lang", at: T1 },
+      { type: "toggleTag", itemId: "i2", tagId: "t-lang", at: T1 },
+      { type: "toggleTag", itemId: "i2", tagId: "t-unsafe", at: T1 },
+    );
+
+    const merged = reduce(state, { type: "renameTag", tagId: "t-lang", name: "unsafe ADVICE", at: T2 });
+
+    expect(merged.tags).toEqual([UNSAFE]);
+    expect(merged.reviews.i1?.tags).toEqual(["t-unsafe"]);
+    expect(merged.reviews.i2?.tags).toEqual(["t-unsafe"]);
+    expect(last(merged.undo)?.label).toBe("Merged “Wrong language” into “Unsafe advice”");
+    expect(reduce(merged, { type: "undo" }).reviews).toEqual(state.reviews);
+    expect(reduce(merged, { type: "undo" }).tags).toEqual(state.tags);
+  });
+
+  it("moves a queue filtered by the merged tag to the other tag, and undo and redo move it with the tags", () => {
+    const state = run(
+      withTags(WRONG_LANG, UNSAFE),
+      { type: "toggleTag", itemId: "i1", tagId: "t-lang", at: T1 },
+      { type: "setView", view: { tag: "t-lang" } },
+    );
+
+    const merged = reduce(state, { type: "renameTag", tagId: "t-lang", name: "Unsafe advice", at: T2 });
+    expect(merged.view.tag).toBe("t-unsafe");
+
+    const undone = reduce(merged, { type: "undo" });
+    expect(undone.view.tag).toBe("t-lang");
+    expect(reduce(undone, { type: "redo" }).view.tag).toBe("t-unsafe");
+  });
+
+  it("clears a queue filtered by a deleted tag, and undo filters by it again", () => {
+    const state = run(withTags(WRONG_LANG), { type: "setView", view: { tag: "t-lang" } });
+    const deleted = reduce(state, { type: "deleteTag", tagId: "t-lang", at: T2 });
+    expect(deleted.view.tag).toBeNull();
+    expect(reduce(deleted, { type: "undo" }).view.tag).toBe("t-lang");
+  });
+
+  it("gives the merged tag the other's fix when it has none of its own", () => {
+    const merged = reduce(withTags(UNSAFE, WRONG_LANG), {
+      type: "renameTag",
+      tagId: "t-unsafe",
+      name: "Wrong language",
+      at: T2,
+    });
+    expect(merged.tags).toEqual([{ ...WRONG_LANG, fix: "Warn before risky steps." }]);
   });
 
   it("stores the fix trimmed and removes it when empty", () => {
@@ -353,6 +402,20 @@ describe("setNote", () => {
 
     const redone = reduce(undone, { type: "redo" });
     expect(redone.reviews.i1?.note).toBe("Too long. Shorten it.");
+  });
+
+  it("leaves no undo step when typing ends with the note it began with", () => {
+    const start = run(
+      initialReviewState("s1"),
+      { type: "setNote", itemId: "i1", note: "Use 30 days", at: T1 },
+      { type: "verdict", itemId: "i2", verdict: "good", at: T2 },
+    );
+    const typed = run(
+      start,
+      { type: "setNote", itemId: "i1", note: "Use 30 days.", at: T3 },
+      { type: "setNote", itemId: "i1", note: "Use 30 days", at: T3 },
+    );
+    expect(typed.undo).toEqual(start.undo);
   });
 
   it("starts a new step for another item's note", () => {

@@ -1,5 +1,5 @@
 // Comments on a selected passage of a prompt or response, as in a document editor: making
-// one from a selection, finding it again in the text, and splitting the text for rendering.
+// one from a selection, checking it still matches the text, and splitting the text for rendering.
 // Offsets are UTF-16 code units, the same units as String.prototype.slice and DOM ranges.
 
 import type { Comment } from "../../contracts/review";
@@ -48,17 +48,13 @@ export function makeComment(input: {
   return comment;
 }
 
-export function anchorComment(
-  comment: Comment,
-  text: string,
-): { comment: Comment; status: "live" | "moved" | "orphaned" } {
-  if (comment.quote === "") return { comment, status: "orphaned" };
-  if (isLiveIn(comment, text)) return { comment, status: "live" };
-
-  const at = text.indexOf(comment.quote);
-  // A second match starting inside the first still makes the passage ambiguous ("haha" in "hahaha").
-  if (at === -1 || text.indexOf(comment.quote, at + 1) !== -1) return { comment, status: "orphaned" };
-  return { comment: { ...comment, start: at, end: at + comment.quote.length }, status: "moved" };
+/**
+ * Live when its quote is the text at its offsets. An item's text never changes after import,
+ * so a comment that is not live is kept as orphaned and never moved to another passage. The
+ * review screen and the export both read this, so they cannot disagree about a comment.
+ */
+export function isLive(comment: Comment, text: string): boolean {
+  return comment.quote !== "" && isLiveIn(comment, text);
 }
 
 export function anchorComments(
@@ -67,21 +63,15 @@ export function anchorComments(
 ): { live: Comment[]; orphaned: Comment[] } {
   const live: Comment[] = [];
   const orphaned: Comment[] = [];
-  for (const original of comments) {
-    const { comment, status } = anchorComment(original, text);
-    (status === "orphaned" ? orphaned : live).push(comment);
-  }
+  for (const comment of comments) (isLive(comment, text) ? live : orphaned).push(comment);
   live.sort((a, b) => a.start - b.start || a.end - b.end);
   return { live, orphaned };
 }
 
-/**
- * Splits `text` at the edges of every comment that is live in it. Pass comments already
- * re-anchored by anchorComments: one whose quote is not at its offsets is ignored here.
- */
+/** Splits `text` at the edges of every comment that is live in it; the others are ignored. */
 export function segmentText(text: string, comments: Comment[]): Segment[] {
   if (text === "") return [];
-  const live = comments.filter((c) => c.quote !== "" && isLiveIn(c, text));
+  const live = comments.filter((c) => isLive(c, text));
 
   const edges = new Set([0, text.length]);
   for (const c of live) {

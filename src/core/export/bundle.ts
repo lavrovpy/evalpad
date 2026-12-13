@@ -22,7 +22,10 @@ export function buildBundle(input: {
 }): ExportBundle {
   const { session, evidence } = input;
   const { tags, reviews } = session.state;
-  const badReviews = evidence.bad.flatMap((b) => reviews[b.id] ?? []);
+  const badReviews = evidence.bad.flatMap((b) => {
+    const review = reviews[b.id];
+    return review ? [review] : [];
+  });
   const badCount = (tagId: string) => badReviews.filter((r) => r.tags.includes(tagId)).length;
 
   const items: ExportBundle["items"] = [];
@@ -48,6 +51,7 @@ export function buildBundle(input: {
         start: c.start,
         end: c.end,
       })),
+      ...(item.tools && item.tools.length > 0 ? { tools: item.tools } : {}),
     });
   }
 

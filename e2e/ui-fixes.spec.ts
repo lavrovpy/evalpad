@@ -9,6 +9,7 @@ import type { Locator, Page, Route } from "@playwright/test";
 import { APP_NAME } from "../src/brand.ts";
 
 import {
+  addTag,
   answerFor,
   expect,
   expectReviewed,
@@ -52,12 +53,15 @@ test("deleting a session also removes the unsaved work the page kept for it", as
   const key = unsavedKey(sessionIdOf(page));
 
   // A change, then the page hidden before its save landed: the page keeps the work in
-  // localStorage, quotes and all, until the session is next opened.
+  // localStorage, and lets it go once the save lands, since the store then holds it.
   await page.evaluate(() => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "b" }));
     window.dispatchEvent(new Event("pagehide"));
   });
-  expect(await page.evaluate((k) => window.localStorage.getItem(k), key)).not.toBeNull();
+  await expect.poll(() => page.evaluate((k) => window.localStorage.getItem(k), key)).toBeNull();
+
+  // A page that really unloads loses that save, and its stash stays, quotes and all.
+  await page.evaluate((k) => window.localStorage.setItem(k, JSON.stringify({ left: "by an unload" })), key);
 
   await page.getByRole("link", { name: `${APP_NAME} home` }).click();
   const sessions = page.getByRole("list", { name: "Your sessions" });
@@ -167,7 +171,8 @@ test.describe("with a key", () => {
     );
     await stubInstructions(page);
     await openSample(page);
-    await page.keyboard.press("b");
+    // A tag gives #1 a reason, so its eval case passes the check; #5 is bad with none.
+    await addTag(page, "too long");
     await goToItem(page, 5);
     await page.keyboard.press("b");
     await expectReviewed(page, 2);
@@ -258,6 +263,15 @@ test("the lower sections of the home page leave the same room under each eyebrow
   }
   expect(gaps[0]).toBeGreaterThanOrEqual(12);
   expect(new Set(gaps).size).toBe(1);
+});
+
+test("the built page runs only its own scripts, and its inline theme script is one of them", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("./");
+  const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute("content");
+  expect(policy).toMatch(/script-src 'self' 'sha256-[A-Za-z0-9+/=]+'/);
+  // The theme is set by the inline script before first paint: a blocked script leaves it unset.
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
 
 test("in light mode the primary button, small grey text, fields and the focus ring are readable", async ({ page }) => {

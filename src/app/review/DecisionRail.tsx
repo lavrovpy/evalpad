@@ -26,7 +26,7 @@ interface DecisionRailProps {
   onPark(parked: boolean): void;
   onToggleTag(tag: TagDef): void;
   onCreateTag(name: string): void;
-  onRenameTag(tag: TagDef, name: string): boolean;
+  onRenameTag(tag: TagDef, name: string): void;
   onDeleteTag(tag: TagDef): void;
   onNote(note: string): void;
 }

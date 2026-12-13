@@ -16,8 +16,8 @@ interface TagPanelProps {
   newTagRef: Ref<HTMLInputElement>;
   onToggle(tag: TagDef): void;
   onCreate(name: string): void;
-  /** False when the name is taken by another tag. */
-  onRename(tag: TagDef, name: string): boolean;
+  /** Renaming to another tag's name merges the two. */
+  onRename(tag: TagDef, name: string): void;
   onDelete(tag: TagDef): void;
 }
 
@@ -58,20 +58,23 @@ export function TagPanel({ tags, applied, counts, newTagRef, onToggle, onCreate,
       </div>
 
       {editing ? (
-        <ul className="grid gap-2">
-          {tags.map((tag) => (
-            <TagEditRow
-              key={tag.id}
-              tag={tag}
-              count={counts[tag.id] ?? 0}
-              onRename={(name) => onRename(tag, name)}
-              onDelete={() => {
-                toggleRef.current?.focus();
-                onDelete(tag);
-              }}
-            />
-          ))}
-        </ul>
+        <>
+          <ul className="grid gap-2">
+            {tags.map((tag) => (
+              <TagEditRow
+                key={tag.id}
+                tag={tag}
+                count={counts[tag.id] ?? 0}
+                onRename={(name) => onRename(tag, name)}
+                onDelete={() => {
+                  toggleRef.current?.focus();
+                  onDelete(tag);
+                }}
+              />
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-fg-3">Give a tag the name of another to merge them.</p>
+        </>
       ) : tags.length > 0 ? (
         <div className="tag-chips">
           {tags.map((tag, index) => (
@@ -116,13 +119,12 @@ export function TagPanel({ tags, applied, counts, newTagRef, onToggle, onCreate,
 interface TagEditRowProps {
   tag: TagDef;
   count: number;
-  onRename(name: string): boolean;
+  onRename(name: string): void;
   onDelete(): void;
 }
 
 function TagEditRow({ tag, count, onRename, onDelete }: TagEditRowProps) {
   const [confirming, setConfirming] = useState(false);
-  const [taken, setTaken] = useState(false);
   const deleteRef = useRef<HTMLButtonElement>(null);
 
   const commit = (input: HTMLInputElement) => {
@@ -131,9 +133,7 @@ function TagEditRow({ tag, count, onRename, onDelete }: TagEditRowProps) {
       input.value = tag.name;
       return;
     }
-    const renamed = onRename(name);
-    setTaken(!renamed);
-    if (!renamed) input.value = tag.name;
+    onRename(name);
   };
 
   return (
@@ -165,7 +165,6 @@ function TagEditRow({ tag, count, onRename, onDelete }: TagEditRowProps) {
           <Trash2 aria-hidden />
         </button>
       </div>
-      {taken ? <div className="text-xs text-fg-3">Another tag already has that name.</div> : null}
       {confirming ? (
         <div role="group" aria-label={`Delete tag ${tag.name}?`} className="panel grid gap-2 p-2.5 text-xs text-fg-2">
           <div>

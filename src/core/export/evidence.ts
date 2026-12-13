@@ -12,6 +12,7 @@ import type { Item } from "../../contracts/items";
 import type { Comment, Review, ReviewCounts, TagDef, Verdict } from "../../contracts/review";
 import type { Session } from "../../contracts/session";
 import { hashText } from "../hash";
+import { isLive } from "../review/anchor";
 import { conversationIndex, placeInConversation, type ConversationIndex } from "../session/conversation";
 
 export function buildEvidence(session: Session): Evidence {
@@ -68,34 +69,34 @@ export function buildEvidence(session: Session): Evidence {
   };
 }
 
-/**
- * Items with a comment or a note but no verdict, set-aside ones included, by number. The
- * Markdown carries only labelled items, so their words do not reach the agent; the JSON
- * bundle keeps them.
- */
-export function notesWithoutVerdict(session: Session): number[] {
-  const numbers: number[] = [];
-  for (const item of sortByNumber(session.corpus.items)) {
-    const review = session.state.reviews[item.id];
-    if (!review || labelOf(review) !== undefined) continue;
-    if (review.comments.length > 0 || noteOf(review) !== undefined) numbers.push(item.n);
-  }
-  return numbers;
-}
+/** How many good items the instruction writer is sent; only those count in the fingerprint. */
+export const GOOD_ITEMS_SENT = 5;
+
+/** Saved with model instructions written since the fingerprint counted good items. */
+export const EVIDENCE_HASH_VERSION = 2;
 
 /**
  * A fingerprint of what instructions are written from. Times, ids of comments and the
  * queue view are left out, so relabelling the same way gives the same hash and saved
  * model instructions stay fresh. The earlier turns are left out too: the model that writes
  * instructions is not sent them, and a review labelled before the export carried them
- * keeps its hash.
+ * keeps its hash. Tool calls are left out for the same reasons. The reviewer's words on
+ * the good items that are sent count from version 2; a review with none keeps the hash it
+ * had before. Instructions saved with no version are compared by the version-1 hash.
  */
-export function evidenceHash(evidence: Evidence): string {
+export function evidenceHash(evidence: Evidence, version: number = EVIDENCE_HASH_VERSION): string {
+  const sent = version >= 2 ? evidence.goodWithNotes.slice(0, GOOD_ITEMS_SENT) : [];
+  const good = sent.map((item) => ({
+    n: item.n,
+    note: item.note ?? null,
+    comments: item.comments.map((c) => ({ field: c.field, body: c.body, suggestion: c.suggestion ?? null })),
+  }));
   return hashText(
     stableJson({
       target: evidence.target ?? null,
       patterns: evidence.patterns,
-      bad: evidence.bad.map(({ earlier: _earlier, ...hashed }) => hashed),
+      bad: evidence.bad.map(({ earlier: _earlier, tools: _tools, ...hashed }) => hashed),
+      ...(good.length > 0 ? { good } : {}),
     }),
   );
 }
@@ -149,13 +150,13 @@ function evidenceItem(
     comments: sortedComments(review).map((c) => evidenceComment(item, c)),
     ...(conversation?.title ? { conversationTitle: conversation.title } : {}),
     ...(conversation?.system ? { system: conversation.system } : {}),
+    ...(item.tools && item.tools.length > 0 ? { tools: item.tools } : {}),
     ...(earlier.length > 0 ? { earlier } : {}),
   };
 }
 
 export function evidenceComment(item: Item, comment: Comment): EvidenceComment {
-  const text = comment.field === "prompt" ? item.prompt : item.response;
-  const orphaned = text.slice(comment.start, comment.end) !== comment.quote;
+  const orphaned = !isLive(comment, comment.field === "prompt" ? item.prompt : item.response);
   return {
     field: comment.field,
     quote: comment.quote,

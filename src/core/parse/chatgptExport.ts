@@ -195,12 +195,18 @@ function parseConversation(
   }
 
   const items: ItemDraft[] = [];
-  for (const { prompt, timestamp, model, responseParts, tools } of prompts) {
+  // A message with no answer before the next one is part of what the next answer replies to.
+  let unanswered: { prompt: string; tools: ToolEvent[] } | undefined;
+  for (const open of prompts) {
+    const { timestamp, model, responseParts } = open;
+    const prompt = unanswered ? `${unanswered.prompt}\n\n${open.prompt}` : open.prompt;
+    const tools = unanswered ? [...unanswered.tools, ...open.tools] : open.tools;
     const response = responseParts.join("\n\n").trim();
     if (response === "") {
-      tally.skipped += 1;
+      unanswered = { prompt, tools };
       continue;
     }
+    unanswered = undefined;
     items.push({
       prompt,
       response,
@@ -211,6 +217,7 @@ function parseConversation(
       ...(model !== undefined ? { model } : {}),
     });
   }
+  if (unanswered) tally.skipped += 1;
   return { conversation, items };
 }
 

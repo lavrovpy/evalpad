@@ -236,11 +236,13 @@ function addConversation(rawMessages: unknown[], rawResponse: unknown, meta: Met
   const system: string[] = [];
   const items: ItemDraft[] = [];
   let open: { prompt: string; responses: string[]; tools: ToolEvent[]; model?: string } | undefined;
+  // A message with no answer before the next one is part of what the next answer replies to.
+  let unanswered: { prompt: string; tools: ToolEvent[] } | undefined;
 
   const close = () => {
     if (!open) return;
     if (open.responses.length === 0) {
-      out.skipped += 1;
+      unanswered = { prompt: open.prompt, tools: open.tools };
     } else {
       const item: ItemDraft = {
         prompt: open.prompt,
@@ -268,7 +270,10 @@ function addConversation(rawMessages: unknown[], rawResponse: unknown, meta: Met
     if (open) open.tools.push(...message.events);
     if (message.kind === "user" && text !== "") {
       close();
-      open = { prompt: text, responses: [], tools: [] };
+      open = unanswered
+        ? { prompt: `${unanswered.prompt}\n\n${text}`, responses: [], tools: unanswered.tools }
+        : { prompt: text, responses: [], tools: [] };
+      unanswered = undefined;
       afterAttachment = false;
     } else if (message.attachmentOnly === true) {
       // An image sent alone after an answer is a new turn with no words to review. Sent
@@ -286,6 +291,7 @@ function addConversation(rawMessages: unknown[], rawResponse: unknown, meta: Met
     }
   }
   close();
+  if (unanswered) out.skipped += 1;
 
   if (items.length === 0) return;
   const conversation: Conversation = { id };

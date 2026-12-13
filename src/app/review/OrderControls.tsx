@@ -54,13 +54,14 @@ export function OrderControls({ corpus, state, provider, dispatch, openSettings 
     const controller = new AbortController();
     running.current = controller;
     const missing = retry && ranking && coverage ? coverage.missing : null;
-    const input = missing ? retryCorpus(corpus, missing) : { corpus, limit: MODEL_LIMIT };
+    const input = missing ? retryCorpus(corpus, missing, MODEL_LIMIT) : { corpus, limit: MODEL_LIMIT };
     setError(null);
     setProgress({ done: 0, total: Math.min(input.corpus.items.length, input.limit) });
     try {
       const fresh = await rankWithModel(input.corpus, createClient(config), {
         now: now(),
         limit: input.limit,
+        ...("nextAllowed" in input ? { nextAllowed: input.nextAllowed } : {}),
         signal: controller.signal,
         onProgress: setProgress,
       });

@@ -213,7 +213,7 @@ describe("rankWithModel", () => {
       expect(firstBlock).not.toContain("SECOND-PROMPT-TEXT");
     });
 
-    it("shows the next message even when the next item is beyond the limit", async () => {
+    it("sends no next message from an item beyond the limit, so only the first items leave the browser", async () => {
       const { client, requests } = fakeClient(scoreAll);
       const items = makeItems(2, (n) => ({
         conversationId: "c",
@@ -221,7 +221,7 @@ describe("rankWithModel", () => {
         prompt: n === 2 ? "THE-FOLLOW-UP" : "first prompt",
       }));
       await rankWithModel(corpus(items), client, { now: NOW, limit: 1 });
-      expect(must(requests[0]).user).toContain("THE-FOLLOW-UP");
+      expect(must(requests[0]).user).not.toContain("THE-FOLLOW-UP");
       expect(numbersIn(must(requests[0]))).toEqual([1]);
     });
   });

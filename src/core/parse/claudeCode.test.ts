@@ -33,12 +33,13 @@ const jsonl = (...lines: string[]) => lines.join("\n") + "\n";
 describe("claudeCodeParser.parse on a full session", () => {
   const result = claudeCodeParser.parse(session, "session.jsonl");
 
-  it("keeps only the user's own prompts that got an answer", () => {
+  it("keeps the user's own prompts, joining one that got no answer to the next", () => {
     expect(result.format).toBe("claude-code-jsonl");
     expect(result.items.map((i) => i.prompt)).toEqual([
       "I keep everything in ~/Downloads and it is a mess. Can you write a small Python script that moves each file into a subfolder named after its extension?",
       'I saved it as tidy.py. It crashes on a file called README that has no extension.\n\nTraceback (most recent call last):\n  File "/home/dev/tidy/tidy.py", line 7, in <module>\n    ext = f.name.split(".")[1]\nIndexError: list index out of range',
-      "Skip that for now. How do I run it on a folder whose name has spaces in it?",
+      // The --dry-run request was interrupted before any answer; "Skip that" refers to it.
+      "Nice. Can you also add a --dry-run flag that only prints what it would move?\n\nSkip that for now. How do I run it on a folder whose name has spaces in it?",
       "Last thing: add a one-line docstring at the top of tidy.py that says what it does.",
     ]);
   });
@@ -155,11 +156,10 @@ describe("claudeCodeParser.parse on a full session", () => {
     expect(result.conversations).toEqual([{ id: SESSION_ID, model: "claude-sonnet-5-5" }]);
   });
 
-  it("reports the skipped prompt, the malformed line and the images, each once with a count", () => {
+  it("reports the malformed line and the images, each once with a count", () => {
     const byCode = Object.fromEntries(result.warnings.map((w) => [w.code, w.count]));
     expect(byCode).toEqual({
       "bad-record": 1,
-      "prompt-without-response": 1,
       "unsupported-content": 2,
     });
     for (const w of result.warnings) expect(w.message).toMatch(/^[A-Z0-9][^\n]*\.$/);

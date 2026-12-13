@@ -18,8 +18,9 @@ const at = (start_line: number, end_line = start_line, starts_with = "", ends_wi
   starts_with,
   ends_with,
 });
+/** A reply whose items all continue one chat; the first item of a paste always starts one. */
 const reply = (...items: [WireSpan, WireSpan][]) => ({
-  items: items.map(([prompt, response]) => ({ prompt, response })),
+  items: items.map(([prompt, response]) => ({ new_chat: false, prompt, response })),
 });
 
 /** A fake client that records each request and answers with the queued replies, in order. */
@@ -74,7 +75,7 @@ describe("markWithModel", () => {
     expect(calls).toBe(1);
     expect(refusals).toEqual([]);
     expect(result.format).toBe("model-marked");
-    expect(result.conversations).toEqual([{ id: "paste" }]);
+    expect(result.conversations).toEqual([{ id: "paste-1" }]);
     expect(result.warnings).toEqual([]);
     expect(pairs(result)).toEqual([
       ["What's a good name for a cat that only sleeps in the laundry basket?", linesOf(input, 4, 10)],
@@ -85,15 +86,99 @@ describe("markWithModel", () => {
       ["Thanks!", "You're welcome. Say hi to Tumble from me."],
     ]);
     expect(result.items.map((i) => [i.conversationId, i.turn])).toEqual([
-      ["paste", 0],
-      ["paste", 1],
-      ["paste", 2],
+      ["paste-1", 0],
+      ["paste-1", 1],
+      ["paste-1", 2],
     ]);
     expect(listing(requests[0]).slice(0, 3)).toEqual([
       [1, "You said:"],
       [2, "What's a good name for a cat that only sleeps in the laundry basket?"],
       [3, "ChatGPT said:"],
     ]);
+  });
+
+  it("starts a chat where the model says an exchange does not continue the one before it", async () => {
+    const input = "Q: one\nA: first\nQ: two\nA: second\nQ: three\nA: third";
+    const { client } = scripted({
+      items: [
+        { new_chat: true, prompt: at(1, 1, "one"), response: at(2, 2, "first") },
+        { new_chat: false, prompt: at(3, 3, "two"), response: at(4, 4, "second") },
+        { new_chat: true, prompt: at(5, 5, "three"), response: at(6, 6, "third") },
+      ],
+    });
+
+    const { result } = await markWithModel(input, client);
+
+    expect(result.conversations).toEqual([{ id: "paste-1" }, { id: "paste-2" }]);
+    expect(result.items.map((i) => [i.conversationId, i.turn])).toEqual([
+      ["paste-1", 0],
+      ["paste-1", 1],
+      ["paste-2", 0],
+    ]);
+  });
+
+  it("keeps a reply without new_chat as one chat, as a provider that ignores the schema sends it", async () => {
+    const input = "Q: one\nA: first\nQ: two\nA: second";
+    const { client } = scripted({
+      items: [
+        { prompt: at(1, 1, "one"), response: at(2, 2, "first") },
+        { prompt: at(3, 3, "two"), response: at(4, 4, "second") },
+      ],
+    });
+
+    const { result } = await markWithModel(input, client);
+
+    expect(result.items.map((i) => [i.conversationId, i.turn])).toEqual([
+      ["paste-1", 0],
+      ["paste-1", 1],
+    ]);
+  });
+
+  it("keeps a chat boundary for an item read again in the next window, where its separator is out of view", async () => {
+    const input = paste(460, {
+      1: "User: can I get a refund?",
+      2: "Assistant: within 30 days",
+      3: "=== New chat: Shipping ===",
+      4: "User: Do you ship to Canada?",
+      5: "Assistant: yes, and here is how",
+    });
+    const shipping = (end: number) => ({
+      new_chat: false,
+      prompt: at(4, 4, "Do you"),
+      response: at(5, end, "yes"),
+    });
+    const { client } = scripted(
+      {
+        items: [
+          { new_chat: false, prompt: at(1, 1, "can I"), response: at(2, 2, "within") },
+          { ...shipping(400), new_chat: true },
+        ],
+      },
+      // The later windows start at line 4: the separator is not shown, so the model says the chat continues.
+      { items: [shipping(403)] },
+      { items: [shipping(460)] },
+    );
+
+    const { result } = await markWithModel(input, client);
+
+    expect(result.items.map((i) => [i.prompt, i.conversationId, i.turn])).toEqual([
+      ["can I get a refund?", "paste-1", 0],
+      ["Do you ship to Canada?", "paste-2", 0],
+    ]);
+  });
+
+  it("tells the model in a later window that the text began before it", async () => {
+    const input = paste(410, { 1: "User: hi", 2: "Assistant: hello", 393: "User: next", 395: "Assistant: ok" });
+    const { client, requests } = scripted(
+      reply([at(1, 1, "hi"), at(2, 2, "hello")]),
+      reply([at(393, 393), at(395, 395, "ok")]),
+      reply(),
+    );
+
+    await markWithModel(input, client);
+
+    expect(requests[0]?.user.split("\n")[0]).not.toContain("began before");
+    expect(requests[1]?.user.split("\n")[0]).toMatch(/The text began before line \d+, so the first exchange here may continue/);
   });
 
   it("asks for line ranges with a closed schema, at low effort, under a stable system prompt", async () => {
@@ -193,7 +278,7 @@ describe("markWithModel", () => {
 
     expect(result).toEqual({
       format: "model-marked",
-      conversations: [{ id: "paste" }],
+      conversations: [],
       items: [],
       warnings: [],
     });
@@ -206,7 +291,7 @@ describe("markWithModel", () => {
       const long = "Bot: " + "a".repeat(155) + "b".repeat(80) + "c".repeat(60);
       const whole = "d".repeat(240);
       const input = ["User: tell me everything", long, whole].join("\n");
-      const { client, requests } = scripted(reply([at(1, 1, "tell"), at(2, 2, "aaaa")]));
+      const { client, requests } = scripted(reply([at(1, 1, "tell"), at(2, 2, "a".repeat(155))]));
 
       const { result } = await markWithModel(input, client);
 

@@ -128,6 +128,15 @@ describe("openaiMessagesParser: one conversation", () => {
     expect(pairs(text)).toEqual([["keep   the\n\n  spaces", "reply\twith tab"]]);
   });
 
+  it("keeps a message the user sent before the answer came as part of the prompt it answers", () => {
+    const text = JSON.stringify([
+      { role: "user", content: "Do not contact Alice." },
+      { role: "user", content: "Respond by email." },
+      { role: "assistant", content: "Understood." },
+    ]);
+    expect(pairs(text)).toEqual([["Do not contact Alice.\n\nRespond by email.", "Understood."]]);
+  });
+
   it("does not start a prompt from a user message that holds only a tool result", () => {
     const result = parser.parse(fixture("anthropic-blocks.json"));
     expect(result.items.map((i) => i.prompt)).not.toContain("");
