@@ -4,10 +4,16 @@
 import { Check, X } from "lucide-react";
 import { useId, type Ref } from "react";
 
+import { Button } from "@/components/ui/button";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Textarea } from "@/components/ui/textarea";
+import { Toggle } from "@/components/ui/toggle";
+
 import type { Item, ParseWarning } from "../../contracts/items";
 import type { Review, ReviewState, TagDef } from "../../contracts/review";
 import type { Corpus } from "../../contracts/session";
 import { rankInfo, tagCounts } from "../../core/review/selectors";
+import { Disclosure } from "./Disclosure";
 import { Guide } from "./Guide";
 import { KeyHint } from "./KeyHint";
 import { TagPanel } from "./TagPanel";
@@ -57,10 +63,10 @@ export function DecisionRail({
     <>
       <section className="rail-section">
         <div className="mb-2 flex items-center justify-between">
-          <h3 className="eyebrow">verdict</h3>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
+          <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">verdict</h3>
+          <Button
+            variant="ghost"
+            size="sm"
             aria-expanded={guideOpen}
             aria-controls={guideOpen ? guideId : undefined}
             aria-keyshortcuts="?"
@@ -68,46 +74,46 @@ export function DecisionRail({
           >
             Guide
             <KeyHint>?</KeyHint>
-          </button>
+          </Button>
         </div>
         <div className="verdict-row" role="group" aria-label="Verdict">
-          <button
-            type="button"
-            className="btn btn-secondary verdict"
+          <Toggle
+            variant="outline"
+            className="verdict"
             data-kind="good"
-            aria-pressed={verdict === "good"}
+            pressed={verdict === "good"}
             aria-keyshortcuts="g"
-            onClick={() => onVerdict(verdict === "good" ? null : "good")}
+            onPressedChange={(pressed) => onVerdict(pressed ? "good" : null)}
           >
             {verdict === "good" ? <Check aria-hidden /> : null}
             Good
             <KeyHint>g</KeyHint>
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary verdict"
+          </Toggle>
+          <Toggle
+            variant="outline"
+            className="verdict"
             data-kind="bad"
-            aria-pressed={verdict === "bad"}
+            pressed={verdict === "bad"}
             aria-keyshortcuts="b"
-            onClick={() => onVerdict(verdict === "bad" ? null : "bad")}
+            onPressedChange={(pressed) => onVerdict(pressed ? "bad" : null)}
           >
             {verdict === "bad" ? <X aria-hidden /> : null}
             Bad
             <KeyHint>b</KeyHint>
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary verdict"
+          </Toggle>
+          <Toggle
+            variant="outline"
+            className="verdict"
             data-kind="parked"
-            aria-pressed={parked}
+            pressed={parked}
             aria-keyshortcuts="s"
-            onClick={() => onPark(!parked)}
+            onPressedChange={onPark}
           >
             Not sure
             <KeyHint>s</KeyHint>
-          </button>
+          </Toggle>
         </div>
-        <div className="mt-2.5 text-xs leading-normal text-fg-3">{guidance(review)}</div>
+        <div className="mt-2.5 text-xs leading-normal text-muted-foreground">{guidance(review)}</div>
       </section>
 
       <TagPanel
@@ -121,24 +127,21 @@ export function DecisionRail({
         onDelete={onDeleteTag}
       />
 
-      <section className="rail-section">
-        <div className="mb-1.5 flex items-center justify-between">
-          <label className="field-label mb-0" htmlFor={noteId}>
-            What a good answer would do
-          </label>
+      <Field className="rail-section gap-1.5">
+        <div className="flex items-center justify-between">
+          <FieldLabel htmlFor={noteId}>What a good answer would do</FieldLabel>
           <KeyHint>n</KeyHint>
         </div>
-        <textarea
+        <Textarea
           ref={noteRef}
           id={noteId}
-          className="field"
           rows={3}
           aria-keyshortcuts="n"
           placeholder="for the whole item, in a sentence or two"
           value={review.note ?? ""}
           onChange={(event) => onNote(event.target.value)}
         />
-      </section>
+      </Field>
 
       {state.ranking ? <RankReason corpus={corpus} state={state} itemId={item.id} reviewed={verdict !== undefined} /> : null}
 
@@ -165,11 +168,11 @@ function RankReason({ corpus, state, itemId, reviewed }: { corpus: Corpus; state
   const source = state.ranking?.source === "model" ? (state.ranking.model ?? "the model") : "signals";
   return (
     <section className="rail-section">
-      <h3 className="eyebrow">why it ranked</h3>
-      <div className="mt-1 text-xs leading-normal text-fg-3">Shown only after your verdict, so it cannot steer it.</div>
+      <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">why it ranked</h3>
+      <div className="mt-1 text-xs leading-normal text-muted-foreground">Shown only after your verdict, so it cannot steer it.</div>
       {info ? (
-        <div data-testid="rank-reason" className="mt-2 text-sm text-fg-2">
-          <div className="tnum text-fg">
+        <div data-testid="rank-reason" className="mt-2 text-sm text-muted-foreground">
+          <div className="text-foreground tabular-nums">
             ranked {info.position} of {info.of} by {source}
           </div>
           {info.reasons.length > 0 ? (
@@ -181,11 +184,11 @@ function RankReason({ corpus, state, itemId, reviewed }: { corpus: Corpus; state
               ))}
             </ul>
           ) : (
-            <div className="mt-1 text-fg-3">No reason was given.</div>
+            <div className="mt-1">No reason was given.</div>
           )}
         </div>
       ) : reviewed ? (
-        <div className="mt-2 text-sm text-fg-2">
+        <div className="mt-2 text-sm text-muted-foreground">
           {state.ranking?.source === "model" ? "The model did not rank this item." : "No signal flagged this item."}
         </div>
       ) : null}
@@ -196,14 +199,13 @@ function RankReason({ corpus, state, itemId, reviewed }: { corpus: Corpus; state
 function ImportNotes({ warnings }: { warnings: ParseWarning[] }) {
   return (
     <section className="rail-section">
-      <details className="disclosure">
-        <summary>import notes ({warnings.length})</summary>
-        <ul className="disclosure-body text-sm text-fg-2">
+      <Disclosure label={`import notes (${warnings.length})`}>
+        <ul className="grid gap-3 text-sm text-muted-foreground">
           {warnings.map((warning, index) => (
             <li key={index}>{warning.message}</li>
           ))}
         </ul>
-      </details>
+      </Disclosure>
     </section>
   );
 }

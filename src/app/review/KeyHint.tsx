@@ -1,4 +1,4 @@
-import { Kbd } from "../../ui/Kbd";
+import { Kbd } from "@/components/ui/kbd";
 
 /**
  * A key shown beside a control. It is hidden from assistive technology so the control's

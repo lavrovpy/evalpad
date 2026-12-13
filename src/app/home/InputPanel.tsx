@@ -1,7 +1,7 @@
 // The centre of the home screen: paste, a file or a drop, the parse result, and the way into
 // a review. A text too long for the textarea is kept in memory and shown as a compact row.
 
-import { FileText, FileUp, Loader2 } from "lucide-react";
+import { FileText, FileUp } from "lucide-react";
 import {
   useId,
   useRef,
@@ -11,6 +11,14 @@ import {
   type DragEvent,
   type ReactNode,
 } from "react";
+
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Field, FieldLabel, FieldTitle } from "@/components/ui/field";
+import { Separator } from "@/components/ui/separator";
+import { Spinner } from "@/components/ui/spinner";
+import { Textarea } from "@/components/ui/textarea";
 
 import type { ParseResult } from "../../contracts/items";
 import { createSession, suggestName } from "../../core/session/create";
@@ -135,8 +143,8 @@ export function InputPanel() {
   };
 
   return (
-    <div
-      className="panel drop-panel p-4 sm:p-5"
+    <Card
+      className="relative gap-0 p-4 data-[dragging=true]:ring-primary sm:p-5"
       data-dragging={dragging ? "true" : undefined}
       onDragEnter={(event) => {
         if (!carriesFiles(event)) return;
@@ -162,34 +170,33 @@ export function InputPanel() {
       }}
     >
       {source.large ? (
-        <>
-          <div className="field-label">Chat history</div>
+        <div className="flex flex-col gap-2">
+          <FieldTitle>Chat history</FieldTitle>
           <div
             role="group"
             aria-label="Chat history"
-            className="flex items-center gap-3 rounded-md border border-border-strong bg-bg-subtle px-3 py-2.5"
+            className="flex items-center gap-3 rounded-lg border border-input bg-muted px-3 py-2.5"
           >
-            <FileText size={16} strokeWidth={1.5} className="shrink-0 text-fg-3" aria-hidden />
+            <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-medium text-fg [overflow-wrap:anywhere]">{source.large.label}</div>
-              <div className="text-xs text-fg-3">
-                <span className="tnum">{formatBytes(source.large.size)}</span> · too long to show here, read in full
+              <div className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">{source.large.label}</div>
+              <div className="text-xs text-muted-foreground">
+                <span className="tabular-nums">{formatBytes(source.large.size)}</span> · too long to show here, read
+                in full
               </div>
             </div>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={clear}>
+            <Button type="button" variant="ghost" size="sm" onClick={clear}>
               Clear
-            </button>
+            </Button>
           </div>
-        </>
+        </div>
       ) : (
-        <>
-          <label className="field-label" htmlFor={textareaId}>
-            Chat history
-          </label>
-          <textarea
+        <Field>
+          <FieldLabel htmlFor={textareaId}>Chat history</FieldLabel>
+          <Textarea
             ref={textarea}
             id={textareaId}
-            className="field chat-input"
+            className="min-h-[120px] resize-y font-mono text-xs leading-[1.6] field-sizing-fixed md:text-xs"
             rows={10}
             spellCheck={false}
             value={source.text}
@@ -200,31 +207,31 @@ export function InputPanel() {
               "a CSV with prompt and response columns, or a transcript with User: and Assistant: labels."
             }
           />
-        </>
+        </Field>
       )}
 
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <button
+        <Button
           type="button"
-          className={`btn ${recognised ? "btn-secondary" : "btn-primary"}`}
+          variant={recognised ? "outline" : "default"}
           disabled={openingSample}
           aria-busy={openingSample}
           onClick={() => void openSample()}
         >
           Try a sample
-        </button>
-        <button type="button" className="btn btn-secondary" onClick={() => fileInput.current?.click()}>
+        </Button>
+        <Button type="button" variant="outline" onClick={() => fileInput.current?.click()}>
           <FileUp aria-hidden />
           Choose a file
-        </button>
+        </Button>
         <input ref={fileInput} type="file" hidden accept={FILE_TYPES} onChange={onFileChosen} />
-        <div className="text-xs text-fg-3">or drop a file anywhere on this panel</div>
+        <div className="text-xs text-muted-foreground">or drop a file anywhere on this panel</div>
       </div>
 
       {problem ? (
-        <div role="alert" className="mt-3 text-sm text-fg [overflow-wrap:anywhere]">
-          {problem}
-        </div>
+        <Alert variant="destructive" className="mt-3">
+          <AlertDescription className="[overflow-wrap:anywhere]">{problem}</AlertDescription>
+        </Alert>
       ) : null}
 
       <Result>
@@ -234,8 +241,9 @@ export function InputPanel() {
           <ReadingLine label="reading…" />
         ) : outcome?.ok ? (
           <div className="flex flex-col gap-3">
-            <div data-testid="parse-summary" role="status" className="text-sm font-medium text-fg">
-              {outcome.parserLabel} · <span className="tnum">{plural(outcome.result.items.length, "item", "items")}</span>
+            <div data-testid="parse-summary" role="status" className="text-sm font-medium text-foreground">
+              {outcome.parserLabel} ·{" "}
+              <span className="tabular-nums">{plural(outcome.result.items.length, "item", "items")}</span>
             </div>
             <Warnings warnings={outcome.result.warnings} />
             <StartReview
@@ -261,23 +269,31 @@ export function InputPanel() {
       </Result>
 
       {dragging ? (
-        <div className="drop-overlay" aria-hidden>
+        <div
+          className="pointer-events-none absolute inset-0 grid place-items-center rounded-[inherit] border-2 border-dashed border-primary bg-card/85 text-sm font-medium text-foreground"
+          aria-hidden
+        >
           Drop to read the file
         </div>
       ) : null}
-    </div>
+    </Card>
   );
 }
 
 function Result({ children }: { children: ReactNode }) {
   if (!children) return null;
-  return <div className="mt-5 border-t border-border pt-5">{children}</div>;
+  return (
+    <>
+      <Separator className="my-5" />
+      {children}
+    </>
+  );
 }
 
 function ReadingLine({ label }: { label: string }) {
   return (
-    <div role="status" className="flex items-center gap-2 text-sm text-fg-3 [overflow-wrap:anywhere]">
-      <Loader2 size={16} strokeWidth={1.5} className="shrink-0 animate-spin" aria-hidden />
+    <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+      <Spinner className="shrink-0" aria-hidden />
       {label}
     </div>
   );

@@ -1,6 +1,11 @@
 import { ArrowRight } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+
 import type { ItemDraft, ParseWarning } from "../../contracts/items";
 import { clipPreview } from "./format";
 
@@ -38,27 +43,27 @@ export function StartReview({
     <div className="flex flex-col gap-4">
       <Preview items={items.slice(0, 2)} />
       <form onSubmit={(event) => void submit(event)} className="max-w-xl">
-        <label className="field-label" htmlFor={nameId}>
-          Session name
-        </label>
-        <div className="flex flex-wrap gap-2">
-          <input
-            id={nameId}
-            className="field min-w-0 flex-1 basis-56"
-            value={name}
-            maxLength={120}
-            onChange={(event) => setName(event.target.value)}
-          />
-          <button type="submit" className="btn btn-primary btn-match" disabled={saving} aria-busy={saving}>
-            Start review
-            <ArrowRight aria-hidden />
-          </button>
-        </div>
+        <Field>
+          <FieldLabel htmlFor={nameId}>Session name</FieldLabel>
+          <div className="flex flex-wrap gap-2">
+            <Input
+              id={nameId}
+              className="min-w-0 flex-1 basis-56"
+              value={name}
+              maxLength={120}
+              onChange={(event) => setName(event.target.value)}
+            />
+            <Button type="submit" disabled={saving} aria-busy={saving}>
+              Start review
+              <ArrowRight data-icon="inline-end" aria-hidden />
+            </Button>
+          </div>
+        </Field>
       </form>
       {error ? (
-        <div role="alert" className="text-sm text-fg">
-          {error}
-        </div>
+        <Alert variant="destructive">
+          <AlertDescription className="[overflow-wrap:anywhere]">{error}</AlertDescription>
+        </Alert>
       ) : null}
     </div>
   );
@@ -70,12 +75,16 @@ function Preview({ items }: { items: ItemDraft[] }) {
       {items.map((item, index) => (
         <li
           key={index}
-          className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 rounded-md bg-bg-subtle px-3 py-2.5 text-sm leading-normal"
+          className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 rounded-lg bg-muted px-3 py-2.5 text-sm leading-normal"
         >
-          <span className="text-xs leading-5 text-fg-3">prompt</span>
-          <div className="preview-clip text-fg">{clipPreview(item.prompt)}</div>
-          <span className="text-xs leading-5 text-fg-3">response</span>
-          <div className="preview-clip text-fg-2">{clipPreview(item.response)}</div>
+          <span className="text-xs leading-5 text-muted-foreground">prompt</span>
+          <div className="line-clamp-2 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
+            {clipPreview(item.prompt)}
+          </div>
+          <span className="text-xs leading-5 text-muted-foreground">response</span>
+          <div className="line-clamp-2 whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+            {clipPreview(item.response)}
+          </div>
         </li>
       ))}
     </ol>
@@ -85,7 +94,7 @@ function Preview({ items }: { items: ItemDraft[] }) {
 export function Warnings({ warnings }: { warnings: ParseWarning[] }) {
   if (warnings.length === 0) return null;
   return (
-    <ul className="flex flex-col gap-1 text-sm text-fg-2">
+    <ul className="flex flex-col gap-1 text-sm text-muted-foreground">
       {warnings.map((warning, index) => (
         <li key={index} className="[overflow-wrap:anywhere]">
           {warning.message}

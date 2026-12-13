@@ -7,6 +7,8 @@ import "./review.css";
 import { ChevronLeft, ChevronRight, ListFilter, Redo2, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
+
 import type { Comment, ReviewAction, ReviewState, TagDef } from "../../contracts/review";
 import { makeComment } from "../../core/review/anchor";
 import { reduce } from "../../core/review/reducer";
@@ -379,9 +381,11 @@ export function ReviewScreen() {
 
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing) return;
-    if (document.querySelector("dialog[open]")) return;
+    if (document.querySelector('[data-slot="dialog-content"]')) return;
     const target = event.target instanceof HTMLElement ? event.target : null;
-    const inField = target !== null && (target.isContentEditable || target.matches("input, textarea, select"));
+    // Base UI's checkbox is a span with role="checkbox", not an input, but takes keys like one.
+    const inField =
+      target !== null && (target.isContentEditable || target.matches('input, textarea, select, [role="checkbox"]'));
 
     if (event.key === "Escape") {
       if (inField) target.blur();
@@ -462,9 +466,9 @@ export function ReviewScreen() {
   const stepButton = (direction: 1 | -1) => {
     const previous = direction === -1;
     return (
-      <button
-        type="button"
-        className="btn btn-secondary btn-sm"
+      <Button
+        variant="outline"
+        size="sm"
         disabled={(previous ? steps.prev : steps.next) === null}
         aria-keyshortcuts={previous ? "k ArrowLeft" : "j ArrowRight"}
         onClick={() => move(direction)}
@@ -473,7 +477,7 @@ export function ReviewScreen() {
         {previous ? "Previous" : "Next"}
         <KeyHint>{previous ? "k" : "j"}</KeyHint>
         {previous ? null : <ChevronRight aria-hidden />}
-      </button>
+      </Button>
     );
   };
 
@@ -482,18 +486,18 @@ export function ReviewScreen() {
       <h1 className="sr-only">Review of {session.meta.name}</h1>
       {narrow ? (
         <div className="queue-bar" inert={overlay}>
-          <button
+          <Button
             ref={queueButtonRef}
-            type="button"
-            className="btn btn-secondary btn-sm"
+            variant="outline"
+            size="sm"
             aria-expanded={overlay}
             aria-controls={QUEUE_ID}
             onClick={openQueue}
           >
             <ListFilter aria-hidden />
             Queue
-          </button>
-          <span className="tnum min-w-0 flex-1 truncate text-xs text-fg-2">{position}</span>
+          </Button>
+          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground tabular-nums">{position}</span>
           {stepButton(-1)}
           {stepButton(1)}
         </div>
@@ -536,7 +540,7 @@ export function ReviewScreen() {
                 onDeleteComment={deleteComment}
               />
             ) : (
-              <div className="text-sm text-fg-2">This session has no items.</div>
+              <div className="text-sm text-muted-foreground">This session has no items.</div>
             )}
           </div>
         </main>
@@ -569,26 +573,26 @@ export function ReviewScreen() {
             <>
               {stepButton(-1)}
               {stepButton(1)}
-              <span className="tnum ml-2 truncate text-xs text-fg-3">{position}</span>
+              <span className="ml-2 truncate text-xs text-muted-foreground tabular-nums">{position}</span>
             </>
           )}
           <div className="flex min-w-0 flex-1 justify-center">
             {everyItemDecided(counts) ? (
-              <span className="flex min-w-0 items-center gap-1.5 text-xs text-fg-2">
+              <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                 <span className="truncate">every item has a verdict or is set aside</span>
-                <button
-                  type="button"
-                  className="link shrink-0"
+                <Button
+                  variant="link"
+                  className="h-auto shrink-0 p-0 text-xs underline"
                   onClick={() => navigate({ screen: "export", sessionId })}
                 >
                   Open the export
-                </button>
+                </Button>
               </span>
             ) : null}
           </div>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
+          <Button
+            variant="ghost"
+            size="sm"
             disabled={state.undo.length === 0}
             aria-keyshortcuts="z Meta+z Control+z"
             onClick={() => perform({ type: "undo" })}
@@ -596,10 +600,10 @@ export function ReviewScreen() {
             <Undo2 aria-hidden />
             Undo
             <KeyHint>z</KeyHint>
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
             disabled={state.redo.length === 0}
             aria-keyshortcuts="Shift+z Meta+Shift+z Control+Shift+z"
             onClick={() => perform({ type: "redo" })}
@@ -607,14 +611,14 @@ export function ReviewScreen() {
             <Redo2 aria-hidden />
             Redo
             <KeyHint>⇧Z</KeyHint>
-          </button>
+          </Button>
         </div>
       </div>
 
       {selection && !overlay ? (
-        <button
-          type="button"
-          className="btn btn-primary btn-sm comment-pop"
+        <Button
+          size="sm"
+          className="fixed z-40 shadow-md"
           style={{ top: selection.top, left: selection.left }}
           aria-keyshortcuts="c"
           // Keeps the selection: a mousedown on a button would otherwise clear it.
@@ -627,7 +631,7 @@ export function ReviewScreen() {
         >
           Comment
           <KeyHint>c</KeyHint>
-        </button>
+        </Button>
       ) : null}
     </div>
   );

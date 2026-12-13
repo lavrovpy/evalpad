@@ -1,7 +1,22 @@
 // The model-key dialog: provider, key, model and endpoint, a one-request test, save and forget.
 
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+
+import { Button } from "@/components/ui/button";
+import { DialogFooter } from "@/components/ui/dialog";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldTitle,
+} from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Spinner } from "@/components/ui/spinner";
+import { Toggle } from "@/components/ui/toggle";
 
 import {
   ANTHROPIC_MODEL_CHOICES,
@@ -14,7 +29,6 @@ import { createClient } from "../../core/llm/client";
 import { Dialog } from "../../ui/Dialog";
 import { useApp } from "../AppContext";
 import { baseUrlProblem, configFrom, formFor, switchKind, type ProviderForm } from "./form";
-import "./settings.css";
 
 const PING: Omit<JsonRequest, "signal"> = {
   system: 'Reply with the JSON object {"ok": true} and nothing else.',
@@ -38,10 +52,11 @@ type TestState =
   | { status: "forgotten" };
 
 export function SettingsDialog({ open, onClose }: { open: boolean; onClose(): void }) {
-  // The form mounts on each opening, so it always starts from the saved provider.
+  // The dialog unmounts its content once closed, so the form mounts on each opening and always
+  // starts from the saved provider.
   return (
     <Dialog open={open} title="Model key" onClose={onClose}>
-      {open ? <ModelKeyForm onDone={onClose} /> : null}
+      <ModelKeyForm onDone={onClose} />
     </Dialog>
   );
 }
@@ -114,169 +129,140 @@ function ModelKeyForm({ onDone }: { onDone(): void }) {
         one.
       </p>
 
-      <div className="mt-5">
-        <p id={ids.provider} className="field-label">
-          Provider
-        </p>
-        <div role="radiogroup" aria-labelledby={ids.provider} className="grid gap-2 sm:grid-cols-2">
-          <ProviderOption
-            kind="anthropic"
-            name="Anthropic"
-            detail="Claude models, with an Anthropic API key"
-            form={form}
-            onPick={(kind) => edit(switchKind(form, kind, provider))}
-          />
-          <ProviderOption
-            kind="openai-compatible"
-            name="OpenAI-compatible"
-            detail="OpenAI, OpenRouter, a local server: any /v1/chat/completions"
-            form={form}
-            onPick={(kind) => edit(switchKind(form, kind, provider))}
-          />
-        </div>
-      </div>
-
-      <div className="mt-4">
-        <label className="field-label" htmlFor={ids.key}>
-          API key
-        </label>
-        <div className="flex gap-2">
-          <input
-            ref={keyInput}
-            id={ids.key}
-            className="field mono-field min-w-0 flex-1"
-            type={showKey ? "text" : "password"}
-            value={form.apiKey}
-            onChange={(event) => edit({ ...form, apiKey: event.target.value })}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder={form.kind === "anthropic" ? "sk-ant-…" : "sk-…"}
-          />
-          <button
-            type="button"
-            className="btn btn-secondary key-toggle"
-            aria-label="Show key"
-            aria-pressed={showKey}
-            onClick={() => setShowKey((shown) => !shown)}
+      <FieldGroup className="mt-5 gap-4">
+        <Field>
+          <FieldTitle id={ids.provider}>Provider</FieldTitle>
+          <RadioGroup
+            aria-labelledby={ids.provider}
+            className="grid gap-2 sm:grid-cols-2"
+            value={form.kind}
+            onValueChange={(kind) => edit(switchKind(form, kind as ProviderKind, provider))}
           >
-            {showKey ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
-          </button>
-        </div>
-      </div>
+            <ProviderOption
+              kind="anthropic"
+              name="Anthropic"
+              detail="Claude models, with an Anthropic API key"
+            />
+            <ProviderOption
+              kind="openai-compatible"
+              name="OpenAI-compatible"
+              detail="OpenAI, OpenRouter, a local server: any /v1/chat/completions"
+            />
+          </RadioGroup>
+        </Field>
 
-      <div className="mt-4">
-        <label className="field-label" htmlFor={ids.model}>
-          Model
-        </label>
-        <input
-          id={ids.model}
-          className="field mono-field"
-          value={form.model}
-          onChange={(event) => edit({ ...form, model: event.target.value })}
-          list={form.kind === "anthropic" ? ids.models : undefined}
-          autoComplete="off"
-          spellCheck={false}
-          placeholder={form.kind === "anthropic" ? DEFAULT_ANTHROPIC_MODEL : "the model id your endpoint serves"}
-        />
-        {form.kind === "anthropic" ? (
-          <datalist id={ids.models}>
-            {ANTHROPIC_MODEL_CHOICES.map((model) => (
-              <option key={model} value={model} />
-            ))}
-          </datalist>
-        ) : null}
-      </div>
+        <Field>
+          <FieldLabel htmlFor={ids.key}>API key</FieldLabel>
+          <div className="flex gap-2">
+            <Input
+              ref={keyInput}
+              id={ids.key}
+              className="min-w-0 flex-1 font-mono"
+              type={showKey ? "text" : "password"}
+              value={form.apiKey}
+              onChange={(event) => edit({ ...form, apiKey: event.target.value })}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={form.kind === "anthropic" ? "sk-ant-…" : "sk-…"}
+            />
+            <Toggle variant="outline" aria-label="Show key" pressed={showKey} onPressedChange={setShowKey}>
+              {showKey ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+            </Toggle>
+          </div>
+        </Field>
 
-      {form.kind === "openai-compatible" ? (
-        <div className="mt-4">
-          <label className="field-label" htmlFor={ids.url}>
-            Base URL
-          </label>
-          <input
-            id={ids.url}
-            className="field mono-field"
-            inputMode="url"
-            value={form.baseUrl}
-            onChange={(event) => edit({ ...form, baseUrl: event.target.value })}
+        <Field>
+          <FieldLabel htmlFor={ids.model}>Model</FieldLabel>
+          <Input
+            id={ids.model}
+            className="font-mono"
+            value={form.model}
+            onChange={(event) => edit({ ...form, model: event.target.value })}
+            list={form.kind === "anthropic" ? ids.models : undefined}
             autoComplete="off"
             spellCheck={false}
-            placeholder="https://api.openai.com/v1"
-            aria-describedby={ids.urlHelp}
-            aria-invalid={urlProblem ? true : undefined}
+            placeholder={form.kind === "anthropic" ? DEFAULT_ANTHROPIC_MODEL : "the model id your endpoint serves"}
           />
-          <p id={ids.urlHelp} className="field-help">
-            {urlProblem ??
-              "The address that ends in /v1. The endpoint must allow requests from a browser page (CORS); some local servers need that switched on."}
-          </p>
-        </div>
-      ) : null}
+          {form.kind === "anthropic" ? (
+            <datalist id={ids.models}>
+              {ANTHROPIC_MODEL_CHOICES.map((model) => (
+                <option key={model} value={model} />
+              ))}
+            </datalist>
+          ) : null}
+        </Field>
 
-      <div role="status" className="mt-4 min-h-5 text-sm text-fg-2 [overflow-wrap:anywhere]">
+        {form.kind === "openai-compatible" ? (
+          <Field data-invalid={urlProblem ? true : undefined}>
+            <FieldLabel htmlFor={ids.url}>Base URL</FieldLabel>
+            <Input
+              id={ids.url}
+              className="font-mono"
+              inputMode="url"
+              value={form.baseUrl}
+              onChange={(event) => edit({ ...form, baseUrl: event.target.value })}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="https://api.openai.com/v1"
+              aria-describedby={ids.urlHelp}
+              aria-invalid={urlProblem ? true : undefined}
+            />
+            <FieldDescription id={ids.urlHelp} className={urlProblem ? "text-destructive" : undefined}>
+              {urlProblem ??
+                "The address that ends in /v1. The endpoint must allow requests from a browser page (CORS); some local servers need that switched on."}
+            </FieldDescription>
+          </Field>
+        ) : null}
+      </FieldGroup>
+
+      <div role="status" className="mt-4 min-h-5 text-sm text-muted-foreground [overflow-wrap:anywhere]">
         <TestOutcome test={test} />
       </div>
 
-      <div className="mt-3 text-xs leading-normal text-fg-3">
+      <div className="mt-3 text-xs leading-normal text-muted-foreground">
         The key is stored in this browser’s local storage and is sent only to the provider chosen above, straight from
         this page. Usage is billed to your own account.
       </div>
 
-      <div className="-mx-5 mt-4 flex flex-wrap items-center gap-2 border-t border-border px-5 pt-4">
+      <DialogFooter className="mt-4">
         {provider ? (
-          <button type="button" className="btn btn-ghost" onClick={forget}>
+          <Button type="button" variant="ghost" onClick={forget}>
             Forget key
-          </button>
+          </Button>
         ) : null}
         <div className="flex-1" />
-        <button
+        <Button
           type="button"
-          className="btn btn-secondary"
+          variant="outline"
           disabled={!config || test.status === "running"}
           aria-busy={test.status === "running"}
           onClick={() => void runTest()}
         >
-          {test.status === "running" ? <Loader2 className="animate-spin" aria-hidden /> : null}
+          {test.status === "running" ? <Spinner aria-hidden /> : null}
           Test
-        </button>
-        <button type="submit" className="btn btn-primary" disabled={!config}>
+        </Button>
+        <Button type="submit" disabled={!config}>
           Save
-        </button>
-      </div>
+        </Button>
+      </DialogFooter>
     </form>
   );
 }
 
-function ProviderOption({
-  kind,
-  name,
-  detail,
-  form,
-  onPick,
-}: {
-  kind: ProviderKind;
-  name: string;
-  detail: string;
-  form: ProviderForm;
-  onPick(kind: ProviderKind): void;
-}) {
+function ProviderOption({ kind, name, detail }: { kind: ProviderKind; name: string; detail: string }) {
   const detailId = useId();
   return (
-    <label className="provider-option">
-      <input
-        type="radio"
-        name="provider-kind"
-        value={kind}
-        checked={form.kind === kind}
-        onChange={() => onPick(kind)}
-        aria-label={name}
-        aria-describedby={detailId}
-      />
-      <span className="min-w-0">
-        <span className="block text-sm font-medium text-fg">{name}</span>
-        <span id={detailId} className="block text-xs text-fg-3 [overflow-wrap:anywhere]">
-          {detail}
-        </span>
-      </span>
-    </label>
+    <FieldLabel>
+      <Field orientation="horizontal">
+        <RadioGroupItem value={kind} aria-label={name} aria-describedby={detailId} />
+        <FieldContent className="min-w-0">
+          <FieldTitle>{name}</FieldTitle>
+          <FieldDescription id={detailId} className="text-xs [overflow-wrap:anywhere]">
+            {detail}
+          </FieldDescription>
+        </FieldContent>
+      </Field>
+    </FieldLabel>
   );
 }
 
@@ -289,7 +275,7 @@ function TestOutcome({ test }: { test: TestState }) {
     case "passed":
       return (
         <>
-          <span className="font-mono text-fg">{test.model}</span> answered. The key works.
+          <span className="font-mono text-foreground">{test.model}</span> answered. The key works.
         </>
       );
     case "failed":

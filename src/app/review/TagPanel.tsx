@@ -5,6 +5,13 @@
 import { Trash2 } from "lucide-react";
 import { useId, useRef, useState, type KeyboardEvent, type Ref } from "react";
 
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Field, FieldDescription } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Toggle } from "@/components/ui/toggle";
+
 import type { TagDef } from "../../contracts/review";
 import { KeyHint } from "./KeyHint";
 
@@ -41,19 +48,14 @@ export function TagPanel({ tags, applied, counts, newTagRef, onToggle, onCreate,
   return (
     <section className="rail-section" aria-labelledby={headingId}>
       <div className="mb-2 flex min-h-7 items-center justify-between">
-        <h3 id={headingId} className="eyebrow">
+        <h3 id={headingId} className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
           failure tags
         </h3>
         {/* Stays while editing, even with no tag left: it is where focus goes after a delete. */}
         {tags.length > 0 || editing ? (
-          <button
-            ref={toggleRef}
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => setEditing((value) => !value)}
-          >
+          <Button ref={toggleRef} variant="ghost" size="sm" onClick={() => setEditing((value) => !value)}>
             {editing ? "Done" : "edit tags"}
-          </button>
+          </Button>
         ) : null}
       </div>
 
@@ -73,45 +75,51 @@ export function TagPanel({ tags, applied, counts, newTagRef, onToggle, onCreate,
               />
             ))}
           </ul>
-          <p className="mt-2 text-xs text-fg-3">Give a tag the name of another to merge them.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Give a tag the name of another to merge them.</p>
         </>
       ) : tags.length > 0 ? (
-        <div className="tag-chips">
+        <div className="flex flex-wrap gap-1.5">
           {tags.map((tag, index) => (
-            <button
+            <Toggle
               key={tag.id}
-              type="button"
-              className="chip"
-              aria-pressed={applied.includes(tag.id)}
+              variant="outline"
+              size="sm"
+              className="max-w-full"
+              pressed={applied.includes(tag.id)}
               aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}
-              onClick={() => onToggle(tag)}
+              onPressedChange={() => onToggle(tag)}
             >
               {index < 9 ? <KeyHint>{String(index + 1)}</KeyHint> : null}
-              <span className="chip-name">{tag.name}</span>
-              <span aria-hidden="true" className="tnum opacity-70">
+              <span className="min-w-0 truncate">{tag.name}</span>
+              <span aria-hidden="true" className="tabular-nums opacity-70">
                 {counts[tag.id] ?? 0}
               </span>
-            </button>
+            </Toggle>
           ))}
         </div>
       ) : null}
 
-      <div className="search-field mt-3">
-        <input
-          ref={newTagRef}
-          className="field"
-          aria-label="New tag"
-          aria-keyshortcuts="t"
-          placeholder="new tag, then Enter"
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={onNewTagKey}
-        />
-        {draft === "" ? <KeyHint>t</KeyHint> : null}
-      </div>
-      <div className="field-help">
-        Name the failure in your own words, the way you would say it to a colleague. Tagging marks the item bad.
-      </div>
+      <Field className="mt-3 gap-1.5">
+        <InputGroup role="none">
+          <InputGroupInput
+            ref={newTagRef}
+            aria-label="New tag"
+            aria-keyshortcuts="t"
+            placeholder="new tag, then Enter"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={onNewTagKey}
+          />
+          {draft === "" ? (
+            <InputGroupAddon role="none" align="inline-end">
+              <KeyHint>t</KeyHint>
+            </InputGroupAddon>
+          ) : null}
+        </InputGroup>
+        <FieldDescription className="text-xs">
+          Name the failure in your own words, the way you would say it to a colleague. Tagging marks the item bad.
+        </FieldDescription>
+      </Field>
     </section>
   );
 }
@@ -139,10 +147,9 @@ function TagEditRow({ tag, count, onRename, onDelete }: TagEditRowProps) {
   return (
     <li className="grid gap-1.5">
       <div className="flex items-center gap-1">
-        <input
+        <Input
           // Remounts with the new name after a rename, an undo or a redo.
           key={tag.name}
-          className="field"
           aria-label={`Name of tag ${tag.name}`}
           defaultValue={tag.name}
           onBlur={(event) => commit(event.currentTarget)}
@@ -155,18 +162,18 @@ function TagEditRow({ tag, count, onRename, onDelete }: TagEditRowProps) {
             }
           }}
         />
-        <button
+        <Button
           ref={deleteRef}
-          type="button"
-          className="btn btn-ghost btn-sm btn-icon"
+          variant="ghost"
+          size="icon-sm"
           aria-label={`Delete tag ${tag.name}`}
           onClick={() => setConfirming(true)}
         >
           <Trash2 aria-hidden />
-        </button>
+        </Button>
       </div>
       {confirming ? (
-        <div role="group" aria-label={`Delete tag ${tag.name}?`} className="panel grid gap-2 p-2.5 text-xs text-fg-2">
+        <Card role="group" aria-label={`Delete tag ${tag.name}?`} size="sm" className="gap-2 px-2.5 py-2.5 text-xs">
           <div>
             Delete “{tag.name}”?{" "}
             {count === 0
@@ -174,21 +181,21 @@ function TagEditRow({ tag, count, onRename, onDelete }: TagEditRowProps) {
               : `${count} ${count === 1 ? "item loses" : "items lose"} this tag and stay${count === 1 ? "s" : ""} bad.`}
           </div>
           <div className="flex gap-2">
-            <button type="button" className="btn btn-secondary btn-sm" onClick={onDelete}>
+            <Button variant="destructive" size="sm" onClick={onDelete}>
               Delete
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => {
                 deleteRef.current?.focus();
                 setConfirming(false);
               }}
             >
               Keep
-            </button>
+            </Button>
           </div>
-        </div>
+        </Card>
       ) : null}
     </li>
   );

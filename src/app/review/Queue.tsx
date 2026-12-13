@@ -4,6 +4,11 @@
 import { Check, MessageSquare, X } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, type Ref } from "react";
 
+import { Button } from "@/components/ui/button";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Toggle } from "@/components/ui/toggle";
+
 import type { Item } from "../../contracts/items";
 import type { ProviderConfig } from "../../contracts/llm";
 import type { Review, ReviewAction, ReviewCounts, ReviewState, StatusFilter } from "../../contracts/review";
@@ -75,19 +80,18 @@ export function QueuePane({
     <nav ref={navRef} id={QUEUE_ID} aria-label="Queue" className="queue" data-open={open ? "true" : undefined}>
       {narrow ? (
         <div className="queue-overlay-head">
-          <span className="eyebrow">queue</span>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
+          <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">queue</span>
+          <Button variant="ghost" size="sm" onClick={onClose}>
             <X aria-hidden />
             Close
-          </button>
+          </Button>
         </div>
       ) : null}
       <div className="queue-head">
-        <div className="search-field">
-          <input
+        <InputGroup role="none">
+          <InputGroupInput
             ref={searchRef}
             type="search"
-            className="field"
             aria-label="Search"
             aria-keyshortcuts="/"
             placeholder="search prompts and responses"
@@ -101,42 +105,41 @@ export function QueuePane({
               }
             }}
           />
-          {view.search === "" ? <KeyHint>/</KeyHint> : null}
-        </div>
+          {view.search === "" ? (
+            <InputGroupAddon role="none" align="inline-end">
+              <KeyHint>/</KeyHint>
+            </InputGroupAddon>
+          ) : null}
+        </InputGroup>
 
         <div role="group" aria-label="Status" className="flex flex-wrap gap-1.5">
           {STATUSES.map((status) => (
-            <button
+            <Toggle
               key={status.value}
-              type="button"
-              className="chip"
-              aria-pressed={view.status === status.value}
-              onClick={() => dispatch({ type: "setView", view: { status: status.value } })}
+              variant="outline"
+              size="sm"
+              pressed={view.status === status.value}
+              onPressedChange={() => dispatch({ type: "setView", view: { status: status.value } })}
             >
               {status.label}
-              <span aria-hidden="true" className="tnum opacity-70">
+              <span aria-hidden="true" className="tabular-nums opacity-70">
                 {status.count(counts)}
               </span>
-            </button>
+            </Toggle>
           ))}
         </div>
 
         {state.tags.length > 0 ? (
-          <label className="flex items-center gap-2 text-xs text-fg-3">
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
             tag
-            <select
-              aria-label="Tag"
-              className="select min-w-0 flex-1"
-              value={view.tag ?? ""}
-              {...tagSelect}
-            >
-              <option value="">any tag</option>
+            <NativeSelect size="sm" aria-label="Tag" className="min-w-0 flex-1" value={view.tag ?? ""} {...tagSelect}>
+              <NativeSelectOption value="">any tag</NativeSelectOption>
               {state.tags.map((tag) => (
-                <option key={tag.id} value={tag.id}>
+                <NativeSelectOption key={tag.id} value={tag.id}>
                   {tag.name}
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
           </label>
         ) : null}
 
@@ -150,11 +153,11 @@ export function QueuePane({
       </div>
 
       {visible.length === 0 ? (
-        <div className="flex-1 px-3 py-4 text-sm text-fg-2">
+        <div className="flex-1 px-3 py-4 text-sm text-muted-foreground">
           Nothing matches these filters.{" "}
-          <button type="button" className="link" onClick={clearFilters}>
+          <Button variant="link" className="h-auto p-0 underline" onClick={clearFilters}>
             Clear filters
-          </button>
+          </Button>
         </div>
       ) : (
         <QueueList
@@ -232,23 +235,23 @@ const QueueRow = memo(function QueueRow({ id, n, prompt, mark, comments, current
   const snippet = useMemo(() => oneLine(prompt, ROW_TEXT_MAX), [prompt]);
   return (
     <li>
-      <button
-        type="button"
-        className="queue-row"
+      <Button
+        variant="ghost"
+        className="queue-row relative h-auto w-full justify-start gap-2 py-[7px] pr-2 pl-2.5 text-left font-normal text-muted-foreground aria-[current=true]:bg-muted aria-[current=true]:text-foreground max-[899px]:py-[11px]"
         aria-label={queueRowName({ n, snippet, mark, comments })}
         aria-current={current ? "true" : undefined}
         onClick={() => onOpen(id)}
       >
-        <span className="queue-row-n tnum">{n}</span>
+        <span className="min-w-[3ch] shrink-0 text-xs text-muted-foreground tabular-nums">{n}</span>
         <VerdictMark mark={mark} />
-        <span className="queue-row-text">{snippet}</span>
+        <span className="min-w-0 flex-1 truncate">{snippet}</span>
         {comments > 0 ? (
-          <span className="queue-row-comments tnum">
-            <MessageSquare size={12} strokeWidth={1.5} aria-hidden />
+          <span className="inline-flex shrink-0 items-center gap-[3px] text-xs text-muted-foreground tabular-nums">
+            <MessageSquare className="size-3" strokeWidth={1.5} aria-hidden />
             {comments}
           </span>
         ) : null}
-      </button>
+      </Button>
     </li>
   );
 });
@@ -259,7 +262,7 @@ function VerdictMark({ mark }: { mark: RowMark }) {
   if (mark === "bad") return <X className="verdict-glyph" data-verdict="bad" aria-hidden />;
   return (
     <span className="verdict-glyph" aria-hidden="true">
-      <span className="dot" data-verdict={mark} />
+      <span className="verdict-dot" data-verdict={mark} />
     </span>
   );
 }
@@ -268,13 +271,13 @@ function QueueFoot({ counts }: { counts: ReviewCounts }) {
   const share = counts.total === 0 ? 0 : (counts.reviewed / counts.total) * 100;
   return (
     <div className="queue-foot">
-      <div className="progress-track" aria-hidden="true">
-        <div className="progress-fill" style={{ width: `${share}%` }} />
+      <div className="h-[3px] overflow-hidden rounded-full bg-muted" aria-hidden="true">
+        <div className="h-full bg-primary" style={{ width: `${share}%` }} />
       </div>
-      <div className="tnum mt-2 text-xs text-fg-2">
+      <div className="mt-2 text-xs text-foreground tabular-nums">
         {counts.reviewed} of {counts.total} reviewed
       </div>
-      <div className="tnum mt-0.5 text-xs text-fg-3">
+      <div className="mt-0.5 text-xs text-muted-foreground tabular-nums">
         {counts.good} good · {counts.bad} bad · {counts.parked} not sure
       </div>
     </div>

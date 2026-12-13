@@ -1,5 +1,7 @@
 import { useId, useState } from "react";
 
+import { Textarea } from "@/components/ui/textarea";
+
 import type { FailureRow } from "./derive";
 import { itemRefs } from "./wording";
 
@@ -16,13 +18,13 @@ export function FailurePatterns({ rows, untagged, reviewHref, onOpenUntagged, on
   const headingId = useId();
   return (
     <section aria-labelledby={headingId}>
-      <h2 id={headingId} className="eyebrow">
+      <h2 id={headingId} className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
         Failure patterns
       </h2>
       {rows.length > 0 ? (
-        <div className="mt-2 text-sm text-fg-2">With no model, what you write here becomes the instructions.</div>
+        <div className="mt-2 text-sm text-foreground">With no model, what you write here becomes the instructions.</div>
       ) : (
-        <div className="mt-2 text-sm text-fg-3">
+        <div className="mt-2 text-sm text-muted-foreground">
           No bad item has a tag yet. The tags you give bad items in the review group them here.
         </div>
       )}
@@ -37,8 +39,8 @@ export function FailurePatterns({ rows, untagged, reviewHref, onOpenUntagged, on
           {untagged.length > 0 ? (
             <li>
               <PatternHeading name="untagged" items={untagged} quiet />
-              <div className="mt-1.5 text-xs text-fg-3">
-                <a className="link" href={reviewHref} onClick={onOpenUntagged}>
+              <div className="mt-1.5 text-xs text-muted-foreground">
+                <a className="font-medium text-primary underline underline-offset-4" href={reviewHref} onClick={onOpenUntagged}>
                   Open them in the review
                 </a>{" "}
                 and tag them to write a fix for them.
@@ -55,12 +57,12 @@ function PatternHeading({ name, items, quiet }: { name: string; items: number[];
   return (
     <div className="mb-2">
       <div className="flex items-baseline justify-between gap-3">
-        <span className={"min-w-0 text-sm font-medium wrap-anywhere " + (quiet ? "text-fg-2" : "text-fg")}>{name}</span>
-        <span className="tnum shrink-0 text-xs text-fg-3">
+        <span className={"min-w-0 text-sm font-medium wrap-anywhere " + (quiet ? "text-muted-foreground" : "text-foreground")}>{name}</span>
+        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
           {items.length} {items.length === 1 ? "item" : "items"}
         </span>
       </div>
-      <div className="tnum mt-0.5 text-xs text-fg-3 wrap-anywhere">{itemRefs(items)}</div>
+      <div className="mt-0.5 text-xs text-muted-foreground tabular-nums wrap-anywhere">{itemRefs(items)}</div>
     </div>
   );
 }
@@ -72,8 +74,7 @@ function FixField({ row, onFixChange }: { row: FailureRow; onFixChange(tagId: st
   const [draft, setDraft] = useState(row.fix);
   const value = draft.trim() === row.fix ? draft : row.fix;
   return (
-    <textarea
-      className="field"
+    <Textarea
       rows={2}
       aria-label={`What should change for ${row.name}`}
       placeholder="The change, in one or two sentences: what the answers should do instead."

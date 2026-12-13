@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 
+import { Alert } from "@/components/ui/alert";
+
 import type { ProviderConfig } from "../contracts/llm";
 import { createIdbStore } from "../core/storage/idbStore";
 import { clearProvider, loadProvider, saveProvider } from "../core/storage/settings";
@@ -73,15 +75,15 @@ function SessionScreens({ route }: { route: Exclude<Route, { screen: "home" }> }
         <TopBar route={route} />
         <main className="grid flex-1 place-items-center p-8 text-center">
           {handle.status === "loading" ? (
-            <p className="muted text-sm">Loading…</p>
+            <p className="text-sm text-muted-foreground">Loading…</p>
           ) : (
             <div>
-              <h1 className="title text-xl">
+              <h1 className="font-heading text-xl font-semibold">
                 {handle.status === "missing" ? "This session is not in this browser" : "The session could not be read"}
               </h1>
               <p className="mt-2 text-sm">
                 Sessions are stored in the browser that made them.{" "}
-                <a className="link" href={hrefFor({ screen: "home" })}>
+                <a className="font-medium underline underline-offset-4" href={hrefFor({ screen: "home" })}>
                   Start from the home screen
                 </a>
                 .
@@ -97,9 +99,9 @@ function SessionScreens({ route }: { route: Exclude<Route, { screen: "home" }> }
     <SessionProvider value={{ session, dispatch: handle.dispatch }}>
       <TopBar route={route} session={{ name: session.meta.name, counts: session.meta.counts }} />
       {handle.saveError ? (
-        <p role="alert" className="border-b border-border bg-bad-soft px-4 py-2 text-sm text-fg">
+        <Alert variant="destructive" className="rounded-none border-x-0 border-t-0 px-4">
           Your last change is not saved: {handle.saveError}
-        </p>
+        </Alert>
       ) : null}
       {route.screen === "export" ? <ExportScreen /> : <ReviewScreen />}
     </SessionProvider>

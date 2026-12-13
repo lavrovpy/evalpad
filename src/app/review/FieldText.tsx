@@ -3,6 +3,9 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type Ref } from "react";
 
+import { Card } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
+
 import type { Comment } from "../../contracts/review";
 import { anchorComments, segmentText } from "../../core/review/anchor";
 import { canForbid } from "./commentScope";
@@ -107,10 +110,20 @@ export function FieldText(props: FieldTextProps) {
 
   return (
     // Focusable, so the keyboard can comment on the whole field with c (ReviewScreen).
-    <div ref={containerRef} role="region" aria-label={label} data-field-text={field} tabIndex={0} className="field-box">
+    <Card
+      ref={containerRef}
+      role="region"
+      aria-label={label}
+      data-field-text={field}
+      tabIndex={0}
+      className={cn(
+        "field-box block overflow-visible outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        field === "prompt" && "bg-muted",
+      )}
+    >
       {lines.map((line, index) => (
         <div key={index} data-line={index}>
-          <div data-line-text="" data-start={line.start} data-end={line.end} className="chat-text line-text">
+          <div data-line-text="" data-start={line.start} data-end={line.end} className="line-text">
             {(pieces[index] ?? []).map((piece) => {
               if (piece.commentIds.length === 0) {
                 return (
@@ -150,7 +163,7 @@ export function FieldText(props: FieldTextProps) {
 
       {anchored.orphaned.length > 0 ? (
         <div data-orphans="" className="mt-4 border-t border-border pt-3">
-          <div className="text-xs text-fg-3">
+          <div className="text-xs text-muted-foreground">
             {anchored.orphaned.length === 1
               ? "The passage this comment was on is no longer in the text."
               : "The passages these comments were on are no longer in the text."}
@@ -158,7 +171,7 @@ export function FieldText(props: FieldTextProps) {
           {anchored.orphaned.map(renderComment)}
         </div>
       ) : null}
-    </div>
+    </Card>
   );
 }
 
