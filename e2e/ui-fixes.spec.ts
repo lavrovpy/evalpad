@@ -18,6 +18,7 @@ import {
   openItemHeading,
   openSample,
   previewText,
+  queue,
   SAMPLE_TOTAL,
   test,
   verdictButton,
@@ -214,6 +215,8 @@ test("the key dialog stays open when a text selection ends outside it", async ({
   await page.goto("./");
   await page.getByRole("banner").getByRole("button", { name: "add a key" }).click();
   const dialog = page.getByRole("dialog", { name: "Model key" });
+  // Focus opens on Close, not on the provider radios, where an arrow key would switch provider.
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
   const key = dialog.getByLabel("API key", { exact: true });
   await key.fill("sk-typed-but-not-saved");
 
@@ -247,7 +250,13 @@ test("the undo toast stays while the pointer or the focus is on it", async ({ pa
   await page.clock.fastForward(10_000);
   await expect(undo).toBeVisible();
 
-  await undo.blur();
+  // Sonner's own wrapper is a Tab stop before Undo; focus resting there holds the toast too.
+  const wrapper = page.locator("[data-sonner-toast]");
+  await wrapper.focus();
+  await page.clock.fastForward(10_000);
+  await expect(undo).toBeVisible();
+
+  await wrapper.blur();
   await page.clock.fastForward(10_000);
   await expect(toast).toHaveCount(0);
 });
@@ -282,7 +291,21 @@ test("in light mode the primary button, small grey text, fields and the focus ri
   await page.keyboard.press("Tab");
 
   const ratios = await page.evaluate(() => {
-    const rgb = (value: string) => (value.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+    // Computed colours can come back as oklch() or with alpha, so a canvas turns each into
+    // sRGB, and a translucent colour is laid over what sits behind it.
+    const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    if (!ctx) throw new Error("no canvas");
+    const rgba = (value: string) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = value;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r = 0, g = 0, b = 0, a = 0] = ctx.getImageData(0, 0, 1, 1).data;
+      return { rgb: [r, g, b], alpha: a / 255 };
+    };
+    const over = (value: string, behind: number[]) => {
+      const { rgb, alpha } = rgba(value);
+      return rgb.map((c, i) => c * alpha + (behind[i] ?? 0) * (1 - alpha));
+    };
     const luminance = ([r = 0, g = 0, b = 0]: number[]) => {
       const [lr = 0, lg = 0, lb = 0] = [r, g, b].map((c) => {
         const s = c / 255;
@@ -290,23 +313,27 @@ test("in light mode the primary button, small grey text, fields and the focus ri
       });
       return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
     };
-    const ratio = (a: string, b: string) => {
-      const [hi, lo] = [luminance(rgb(a)), luminance(rgb(b))].sort((x, y) => y - x);
+    const ratio = (a: number[], b: number[]) => {
+      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
       return Math.round((((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05)) * 100) / 100;
     };
     const style = (el: Element | null) => {
       if (!el) throw new Error("missing element");
       return getComputedStyle(el);
     };
-    const page = style(document.body).backgroundColor;
-    const primary = style(document.querySelector(".btn-primary"));
-    const field = style(document.querySelector("textarea.field"));
-    const eyebrow = style(document.querySelector(".eyebrow"));
+    const page = rgba(style(document.body).backgroundColor).rgb;
+    const primaryButton = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Try a sample");
+    const primary = style(primaryButton ?? null);
+    const primaryFill = over(primary.backgroundColor, page);
+    // The Chat history box, the only textarea on the home page.
+    const field = style(document.querySelector("textarea"));
+    const fieldFill = over(field.backgroundColor, page);
+    const eyebrow = style(document.querySelector(".home-eyebrow"));
     return {
-      primaryText: ratio(primary.color, primary.backgroundColor),
-      eyebrowOnPage: ratio(eyebrow.color, page),
-      fieldEdge: ratio(field.borderTopColor, field.backgroundColor),
-      focusRing: ratio(style(document.activeElement).outlineColor, page),
+      primaryText: ratio(over(primary.color, primaryFill), primaryFill),
+      eyebrowOnPage: ratio(over(eyebrow.color, page), page),
+      fieldEdge: ratio(over(field.borderTopColor, fieldFill), fieldFill),
+      focusRing: ratio(over(style(document.activeElement).outlineColor, page), page),
     };
   });
 
@@ -314,6 +341,67 @@ test("in light mode the primary button, small grey text, fields and the focus ri
   expect(ratios.eyebrowOnPage).toBeGreaterThanOrEqual(4.5);
   expect(ratios.fieldEdge).toBeGreaterThanOrEqual(3);
   expect(ratios.focusRing).toBeGreaterThanOrEqual(3);
+});
+
+test("in light mode a pressed queue filter and a focused chat field stand out at 3:1", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await openSample(page);
+  const pressed = queue(page).getByRole("button", { name: "all", exact: true });
+  await expect(pressed).toHaveAttribute("aria-pressed", "true");
+  // A key press first, so focusing the field from script shows its focus ring.
+  await page.keyboard.press("Tab");
+  await page.getByRole("region", { name: "Prompt" }).focus();
+
+  const ratios = await page.evaluate(() => {
+    const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    if (!ctx) throw new Error("no canvas");
+    const rgba = (value: string) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = value;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r = 0, g = 0, b = 0, a = 0] = ctx.getImageData(0, 0, 1, 1).data;
+      return { rgb: [r, g, b], alpha: a / 255 };
+    };
+    /** What an element is painted on: the first ancestor with an opaque background. */
+    const behind = (el: Element): number[] => {
+      for (let at: Element | null = el.parentElement; at; at = at.parentElement) {
+        const { rgb, alpha } = rgba(getComputedStyle(at).backgroundColor);
+        if (alpha === 1) return rgb;
+      }
+      return [255, 255, 255];
+    };
+    const over = (value: string, under: number[]) => {
+      const { rgb, alpha } = rgba(value);
+      return rgb.map((c, i) => c * alpha + (under[i] ?? 0) * (1 - alpha));
+    };
+    const luminance = (rgb: number[]) => {
+      const [lr = 0, lg = 0, lb = 0] = rgb.map((c) => {
+        const s = c / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
+    };
+    const ratio = (a: number[], b: number[]) => {
+      const [hi = 0, lo = 0] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
+    };
+    const pressed = document.querySelector('[aria-label="Status"] [aria-pressed="true"]');
+    const unpressed = document.querySelector('[aria-label="Status"] [aria-pressed="false"]');
+    const field = document.activeElement;
+    if (!pressed || !unpressed || !field) throw new Error("missing element");
+    const fieldUnder = behind(field);
+    return {
+      pressedFill: ratio(
+        over(getComputedStyle(pressed).backgroundColor, behind(pressed)),
+        over(getComputedStyle(unpressed).backgroundColor, behind(unpressed)),
+      ),
+      // Tailwind draws the ring as a box-shadow in this colour.
+      fieldFocusRing: ratio(over(getComputedStyle(field).getPropertyValue("--tw-ring-color"), fieldUnder), fieldUnder),
+    };
+  });
+
+  expect(ratios.pressedFill).toBeGreaterThanOrEqual(3);
+  expect(ratios.fieldFocusRing).toBeGreaterThanOrEqual(3);
 });
 
 test.describe("on a phone", () => {

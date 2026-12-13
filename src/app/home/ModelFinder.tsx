@@ -1,7 +1,12 @@
 // What the panel shows when no parser recognised the input: the hint, and model-assisted
 // parsing with the visitor's key (offer, progress, result, error).
 
-import { KeyRound, Loader2, ScanSearch } from "lucide-react";
+import { ChevronRight, KeyRound, ScanSearch } from "lucide-react";
+
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Spinner } from "@/components/ui/spinner";
 
 import type { ProviderConfig } from "../../contracts/llm";
 import { plural, providerName } from "./format";
@@ -35,30 +40,36 @@ export function ModelFinder({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="text-sm leading-relaxed text-fg-2 [overflow-wrap:anywhere]">{hint}</div>
+      <div className="text-sm leading-relaxed text-foreground [overflow-wrap:anywhere]">{hint}</div>
       {mark?.status === "failed" ? (
-        <div role="alert" className="text-sm text-fg [overflow-wrap:anywhere]">
-          {mark.message}
-        </div>
+        <Alert variant="destructive">
+          <AlertDescription className="[overflow-wrap:anywhere]">{mark.message}</AlertDescription>
+        </Alert>
       ) : null}
       {provider ? (
         <div className="flex flex-col items-start gap-2">
-          <button type="button" className="btn btn-secondary btn-wrap" onClick={() => onFind(provider)}>
+          {/* A model name can be long; the button wraps instead of running off a narrow screen. */}
+          <Button
+            type="button"
+            variant="outline"
+            className="h-auto min-h-8 max-w-full py-1.5 text-left whitespace-normal [overflow-wrap:anywhere]"
+            onClick={() => onFind(provider)}
+          >
             <ScanSearch aria-hidden />
             Find prompts with {provider.model}
-          </button>
-          <div className="text-xs leading-normal text-fg-3">
+          </Button>
+          <div className="text-xs leading-normal text-muted-foreground">
             This sends the pasted text to {providerName(provider)} with your key; what the model marks is checked
             against your text before you see it.
           </div>
         </div>
       ) : (
         <div className="flex flex-col items-start gap-2">
-          <button type="button" className="btn btn-secondary" onClick={onAddKey}>
+          <Button type="button" variant="outline" onClick={onAddKey}>
             <KeyRound aria-hidden />
             Add a key
-          </button>
-          <div className="text-xs leading-normal text-fg-3">
+          </Button>
+          <div className="text-xs leading-normal text-muted-foreground">
             With your own key, a model can find the prompts and responses in any layout.
           </div>
         </div>
@@ -78,23 +89,23 @@ function MarkProgress({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-3">
-        <Loader2 size={16} strokeWidth={1.5} className="shrink-0 animate-spin text-fg-3" aria-hidden />
-        <div role="status" className="min-w-0 text-sm text-fg-2 [overflow-wrap:anywhere]">
+        <Spinner className="shrink-0 text-muted-foreground" aria-hidden />
+        <div role="status" className="min-w-0 text-sm text-foreground [overflow-wrap:anywhere]">
           {mark.lines > 0 ? (
             <>
-              {mark.model} has read line <span className="tnum">{mark.line}</span> of{" "}
-              <span className="tnum">{mark.lines}</span>
+              {mark.model} has read line <span className="tabular-nums">{mark.line}</span> of{" "}
+              <span className="tabular-nums">{mark.lines}</span>
             </>
           ) : (
             <>Sending the text to {mark.to}…</>
           )}
         </div>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={onCancel}>
+        <Button type="button" variant="outline" size="sm" onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </div>
-      <div className="progress-track" aria-hidden>
-        <span style={{ width: `${share}%` }} />
+      <div className="h-0.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+        <span className="block h-full bg-primary transition-[width] duration-200" style={{ width: `${share}%` }} />
       </div>
     </div>
   );
@@ -116,33 +127,44 @@ function MarkResult({
 
   return (
     <div className="flex flex-col gap-3">
-      <div data-testid="mark-summary" role="status" className="text-sm font-medium text-fg [overflow-wrap:anywhere]">
-        {mark.model} found <span className="tnum">{plural(found, "item", "items")}</span>
+      <div
+        data-testid="mark-summary"
+        role="status"
+        className="text-sm font-medium text-foreground [overflow-wrap:anywhere]"
+      >
+        {mark.model} found <span className="tabular-nums">{plural(found, "item", "items")}</span>
         {refused > 0 ? (
           <>
             {" "}
-            · <span className="tnum">{plural(refused, "mark", "marks")}</span> refused because{" "}
+            · <span className="tabular-nums">{plural(refused, "mark", "marks")}</span> refused because{" "}
             {refused === 1 ? "it does" : "they do"} not match your text
           </>
         ) : null}
       </div>
       {refused > 0 ? (
-        <details className="text-sm text-fg-2">
-          <summary className="cursor-pointer">What was refused</summary>
-          <ul className="mt-2 flex flex-col gap-1">
-            {mark.refusals.map((refusal, index) => (
-              <li key={index} className="[overflow-wrap:anywhere]">
-                {refusal.message}
-              </li>
-            ))}
-          </ul>
-        </details>
+        <Collapsible className="text-sm text-foreground">
+          <CollapsibleTrigger
+            render={<Button type="button" variant="ghost" size="sm" className="group/refused -ml-2" />}
+          >
+            <ChevronRight className="transition-transform group-data-[panel-open]/refused:rotate-90" aria-hidden />
+            What was refused
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <ul className="mt-2 flex flex-col gap-1">
+              {mark.refusals.map((refusal, index) => (
+                <li key={index} className="[overflow-wrap:anywhere]">
+                  {refusal.message}
+                </li>
+              ))}
+            </ul>
+          </CollapsibleContent>
+        </Collapsible>
       ) : null}
       <Warnings warnings={warnings} />
       {found > 0 ? (
         <StartReview items={mark.result.items} defaultName={defaultName} onStart={onStart} />
       ) : (
-        <div className="text-sm text-fg-2">There is nothing to review in this text.</div>
+        <div className="text-sm text-foreground">There is nothing to review in this text.</div>
       )}
     </div>
   );

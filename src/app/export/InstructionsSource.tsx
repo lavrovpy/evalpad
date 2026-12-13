@@ -1,5 +1,10 @@
-import { LoaderCircle, PenLine } from "lucide-react";
+import { PenLine } from "lucide-react";
 import { useId } from "react";
+
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { Toggle } from "@/components/ui/toggle";
 
 import type { ModelInstructions } from "../../contracts/export";
 import type { DraftCheck, ProviderConfig } from "../../contracts/llm";
@@ -30,39 +35,40 @@ export function InstructionsSource(props: InstructionsSourceProps) {
 
   return (
     <section aria-labelledby={headingId}>
-      <h2 id={headingId} className="eyebrow">
+      <h2 id={headingId} className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
         Instructions
       </h2>
 
       {model ? (
         <div role="group" aria-label="Instructions source" className="mt-3 flex flex-wrap gap-2">
-          <button type="button" className="chip" aria-pressed={source === "reviewer"} onClick={() => onChoose("reviewer")}>
+          <Toggle variant="outline" size="sm" pressed={source === "reviewer"} onClick={() => onChoose("reviewer")}>
             from your words
-          </button>
-          <button
-            type="button"
-            className="chip max-w-full"
-            aria-pressed={source === "model"}
+          </Toggle>
+          <Toggle
+            variant="outline"
+            size="sm"
+            className="max-w-full"
+            pressed={source === "model"}
             onClick={() => onChoose("model")}
           >
             <span className="min-w-0 truncate">written by {model.model}</span>
-          </button>
+          </Toggle>
         </div>
       ) : (
-        <div className="mt-2 text-sm text-fg-2">
+        <div className="mt-2 text-sm text-foreground">
           From your words: each pattern&rsquo;s fix, or the suggestions and notes on its items.
         </div>
       )}
 
       {model && source === "model" ? (
-        <div className="mt-3 text-sm text-fg-2">
+        <div className="mt-3 text-sm text-foreground">
           {checkLines(model.check).join(" ")}
           {recheck ? ` Checked again against your current labels: ${recheckLine(recheck)}` : ""}
         </div>
       ) : null}
 
       {model && stale ? (
-        <div className="mt-3 rounded-md border border-border bg-bg-subtle px-3 py-2.5 text-sm text-fg">
+        <div className="mt-3 rounded-lg border border-border bg-muted px-3 py-2.5 text-sm text-foreground">
           {source === "model"
             ? `Your labels changed since ${model.model} wrote these. The preview drops what cites items that are no longer bad; the rest may not match your review.`
             : `Your labels changed since ${model.model} wrote these, so the preview uses your words.`}
@@ -70,9 +76,9 @@ export function InstructionsSource(props: InstructionsSourceProps) {
             <WriteRow label="Write again" small provider={provider} writer={writer} onWrite={props.onWrite} />
           ) : provider ? null : (
             <div className="mt-2">
-              <button type="button" className="link" onClick={props.onOpenSettings}>
+              <Button type="button" variant="link" className="h-auto p-0 underline" onClick={props.onOpenSettings}>
                 Add your key
-              </button>{" "}
+              </Button>{" "}
               to have a model write them again.
             </div>
           )}
@@ -85,22 +91,22 @@ export function InstructionsSource(props: InstructionsSourceProps) {
           onWrite={props.onWrite}
         />
       ) : provider ? (
-        <div className="mt-4 text-sm text-fg-3">
+        <div className="mt-4 text-sm text-muted-foreground">
           Once an item is marked bad, {provider.model} can write the instructions from your labels.
         </div>
       ) : (
-        <div className="mt-4 text-sm text-fg-2">
+        <div className="mt-4 text-sm text-foreground">
           A model can write the instructions from your labels, with your own key.{" "}
-          <button type="button" className="link" onClick={props.onOpenSettings}>
+          <Button type="button" variant="link" className="h-auto p-0 underline" onClick={props.onOpenSettings}>
             Add your key
-          </button>
+          </Button>
         </div>
       )}
 
       {writer.error ? (
-        <div role="alert" className="mt-3 rounded-md bg-bad-soft px-3 py-2 text-sm text-fg wrap-anywhere">
-          {writer.error}
-        </div>
+        <Alert variant="destructive" className="mt-3">
+          <AlertDescription className="wrap-anywhere">{writer.error}</AlertDescription>
+        </Alert>
       ) : null}
     </section>
   );
@@ -115,31 +121,32 @@ interface WriteRowProps {
 }
 
 function WriteRow({ label, small, provider, writer, onWrite }: WriteRowProps) {
-  const size = small ? " btn-sm" : "";
-  // Whole class names in plain literals: Tailwind's scanner misses one glued to a ${} slot.
+  const size = small ? "sm" : "default";
   return (
     <div className={small ? "mt-2.5" : "mt-4"}>
       <div className="flex flex-wrap items-center gap-2">
         {/* aria-disabled, not disabled: a disabled button drops the focus the click put there. */}
-        <button
+        <Button
           type="button"
-          className={"btn btn-secondary max-w-full aria-disabled:opacity-50" + size}
+          variant="outline"
+          size={size}
+          className="max-w-full aria-disabled:opacity-50"
           aria-disabled={writer.running}
           aria-busy={writer.running}
           onClick={() => {
             if (!writer.running) onWrite();
           }}
         >
-          {writer.running ? <LoaderCircle className="animate-spin" aria-hidden /> : <PenLine aria-hidden />}
+          {writer.running ? <Spinner aria-hidden /> : <PenLine aria-hidden />}
           <span className="min-w-0 truncate">{label}</span>
-        </button>
+        </Button>
         {writer.running ? (
-          <button type="button" className={"btn btn-ghost" + size} onClick={writer.cancel}>
+          <Button type="button" variant="ghost" size={size} onClick={writer.cancel}>
             Cancel
-          </button>
+          </Button>
         ) : null}
       </div>
-      <p className="field-help">
+      <p className="mt-2 text-xs text-muted-foreground">
         <span role="status">{writer.running ? "Writing. This can take a minute. " : ""}</span>
         Sends the bad items with your labels and comments, the system prompts of their chats, where the prompt lives,
         and your notes and comments on up to 5 good items (not their text), from this page to {recipientOf(provider)}.

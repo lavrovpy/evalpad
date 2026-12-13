@@ -20,14 +20,14 @@
 .item-scroll,
 .rail {
   scrollbar-width: thin;
-  scrollbar-color: var(--color-border-strong) transparent;
+  scrollbar-color: var(--ring) transparent;
 }
 
 .queue {
   display: flex;
   min-height: 0;
   flex-direction: column;
-  border-right: 1px solid var(--color-border);
+  border-right: 1px solid var(--border);
 }
 
 .queue-head {
@@ -35,7 +35,7 @@
   display: grid;
   gap: 10px;
   padding: 12px;
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--border);
 }
 
 .queue-list {
@@ -53,32 +53,6 @@
   contain-intrinsic-size: auto 34px;
 }
 
-.queue-row {
-  position: relative;
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 8px 7px 10px;
-  border: 0;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--color-fg-2);
-  font-size: var(--text-sm);
-  line-height: 1.4;
-  text-align: left;
-}
-
-.queue-row:hover {
-  background: var(--color-bg-muted);
-  color: var(--color-fg);
-}
-
-.queue-row[aria-current="true"] {
-  background: var(--color-accent-soft);
-  color: var(--color-fg);
-}
-
 .queue-row[aria-current="true"]::before {
   content: "";
   position: absolute;
@@ -87,7 +61,7 @@
   left: 0;
   width: 2px;
   border-radius: 1px;
-  background: var(--color-accent);
+  background: var(--primary);
 }
 
 .verdict-glyph {
@@ -101,79 +75,30 @@
 }
 
 svg.verdict-glyph[data-verdict="good"] {
-  color: var(--color-good);
+  color: var(--good);
 }
 
 svg.verdict-glyph[data-verdict="bad"] {
-  color: var(--color-bad);
+  color: var(--bad);
 }
 
-.queue-row-n {
-  flex: none;
-  min-width: 3ch;
-  color: var(--color-fg-3);
-  font-size: var(--text-xs);
+/* An item with no verdict: a hollow dot; one set aside: a dashed one. */
+.verdict-dot {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--ring);
+  border-radius: 9999px;
 }
 
-.queue-row-text {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.queue-row-comments {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 3px;
-  color: var(--color-fg-3);
-  font-size: var(--text-xs);
+.verdict-dot[data-verdict="parked"] {
+  border-style: dashed;
+  border-color: var(--muted-foreground);
 }
 
 .queue-foot {
   flex: none;
   padding: 10px 12px 12px;
-  border-top: 1px solid var(--color-border);
-}
-
-.progress-track {
-  height: 3px;
-  overflow: hidden;
-  border-radius: var(--radius-full);
-  background: var(--color-bg-muted);
-}
-
-.progress-fill {
-  height: 100%;
-  background: var(--color-fg-2);
-}
-
-.select {
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--color-field-border);
-  border-radius: var(--radius);
-  background: var(--color-surface);
-  font-size: var(--text-sm);
-}
-
-.search-field {
-  position: relative;
-}
-
-.search-field .field {
-  padding-right: 34px;
-}
-
-/* The hint's wrapper, not the key: an in-flow wrapper adds a line box under the field. */
-.search-field .key-hint {
-  position: absolute;
-  top: 50%;
-  right: 8px;
-  transform: translateY(-50%);
-  pointer-events: none;
+  border-top: 1px solid var(--border);
 }
 
 /* --- Work area: the open item and the rail ------------------------- */
@@ -206,20 +131,20 @@ svg.verdict-glyph[data-verdict="bad"] {
   align-items: center;
   gap: 8px;
   padding: 8px 16px;
-  border-top: 1px solid var(--color-border);
-  background: var(--color-bg);
+  border-top: 1px solid var(--border);
+  background: var(--background);
 }
 
 .rail {
   grid-area: rail;
   min-height: 0;
   overflow: auto;
-  border-left: 1px solid var(--color-border);
+  border-left: 1px solid var(--border);
 }
 
 .rail-section {
   padding: 16px;
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--border);
 }
 
 @media (max-width: 1099px) {
@@ -240,7 +165,7 @@ svg.verdict-glyph[data-verdict="bad"] {
   .rail {
     max-width: 760px;
     margin: 0 auto;
-    border-top: 1px solid var(--color-border);
+    border-top: 1px solid var(--border);
     border-left: 0;
   }
 
@@ -253,43 +178,11 @@ svg.verdict-glyph[data-verdict="bad"] {
 
 /* --- The open item ------------------------------------------------- */
 
-/* tokens.css sizes h2 outside any cascade layer, so a Tailwind text-* utility cannot. */
-.item-heading {
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
-  font-weight: 600;
-  line-height: var(--leading-tight);
-  letter-spacing: var(--tracking-tight);
-  color: var(--color-fg);
-}
-
-.disclosure {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-}
-
-.disclosure > summary {
-  padding: 8px 12px;
-  color: var(--color-fg-2);
-  font-size: var(--text-sm);
-  cursor: pointer;
-}
-
-.disclosure > summary:hover {
-  color: var(--color-fg);
-}
-
-.disclosure-body {
-  display: grid;
-  gap: 12px;
-  padding: 4px 12px 12px;
-}
-
 .context-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  color: var(--color-fg-2);
-  font-size: var(--text-sm);
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
   line-height: 1.55;
 }
 
@@ -297,7 +190,7 @@ svg.verdict-glyph[data-verdict="bad"] {
   display: grid;
   gap: 6px;
   padding-top: 10px;
-  border-top: 1px solid var(--color-border);
+  border-top: 1px solid var(--border);
 }
 
 .earlier-turn:first-child {
@@ -305,18 +198,18 @@ svg.verdict-glyph[data-verdict="bad"] {
   border-top: 0;
 }
 
+/* Outranks the Card's padding utilities. */
 .field-box {
   padding: 14px 18px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
 }
 
-.field-box[data-field-text="prompt"] {
-  background: var(--color-bg-subtle);
-}
-
-.field-box[data-field-text="response"] {
-  background: var(--color-surface);
+/* Verbatim chat text: every space and line break as written. */
+.line-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+  font-size: 1rem;
+  line-height: 1.6;
 }
 
 /* An empty line keeps the height of a line of text. Generated content is never selected. */
@@ -324,46 +217,28 @@ svg.verdict-glyph[data-verdict="bad"] {
   content: "\200b";
 }
 
-.chat-text mark {
+.line-text mark {
+  color: inherit;
+  background: var(--mark);
+  border-bottom: 2px solid var(--primary);
+  border-radius: 2px;
   cursor: pointer;
 }
 
-.tool-text {
-  max-height: 320px;
-  margin: 4px 0 0;
-  padding: 8px 10px;
-  overflow: auto;
-  border-radius: var(--radius);
-  background: var(--color-bg-muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  line-height: 1.5;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+.line-text mark[data-hot="true"] {
+  background: var(--mark-hot);
 }
 
 /* --- Comments ------------------------------------------------------ */
 
-.comment-card,
-.composer {
-  margin: 6px 0 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  font-size: var(--text-sm);
-  line-height: 1.5;
-  white-space: normal;
-}
-
 .comment-card[data-flash="true"] {
-  animation: comment-flash 1.2s var(--ease-ab);
+  animation: comment-flash 1.2s ease-out;
 }
 
 @keyframes comment-flash {
   from {
-    border-color: var(--color-accent);
-    background: var(--color-accent-soft);
+    background: var(--muted);
+    box-shadow: 0 0 0 2px var(--ring);
   }
 }
 
@@ -377,7 +252,7 @@ svg.verdict-glyph[data-verdict="bad"] {
 
 .comment-quote {
   overflow: hidden;
-  color: var(--color-fg-3);
+  color: var(--muted-foreground);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -385,13 +260,7 @@ svg.verdict-glyph[data-verdict="bad"] {
 .comment-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  color: var(--color-fg);
-}
-
-.comment-pop {
-  position: fixed;
-  z-index: 40;
-  box-shadow: var(--shadow-md);
+  color: var(--foreground);
 }
 
 /* --- Decision rail ------------------------------------------------- */
@@ -402,7 +271,6 @@ svg.verdict-glyph[data-verdict="bad"] {
   gap: 6px;
 }
 
-/* Scoped under .verdict-row to outrank .btn and its hover rule, which load after this file. */
 .verdict-row .verdict {
   height: 38px;
   padding: 0 8px;
@@ -413,53 +281,22 @@ svg.verdict-glyph[data-verdict="bad"] {
 }
 
 .verdict-row .verdict[data-kind="good"][aria-pressed="true"] {
-  border-color: var(--color-good);
-  background: var(--color-good-soft);
-  color: var(--color-good);
+  border-color: var(--good);
+  background: var(--good-soft);
+  color: var(--good);
 }
 
 .verdict-row .verdict[data-kind="bad"][aria-pressed="true"] {
-  border-color: var(--color-bad);
-  background: var(--color-bad-soft);
-  color: var(--color-bad);
+  border-color: var(--bad);
+  background: var(--bad-soft);
+  color: var(--bad);
 }
 
 .verdict-row .verdict[data-kind="parked"][aria-pressed="true"] {
   border-style: dashed;
-  border-color: var(--color-fg-3);
-  background: var(--color-bg-muted);
-}
-
-.tag-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.tag-chips .chip {
-  max-width: 100%;
-}
-
-.chip-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.guide-keys {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--text-xs);
-}
-
-.guide-keys td {
-  padding: 3px 0;
-  vertical-align: top;
-  color: var(--color-fg-2);
-}
-
-.guide-keys td:first-child {
-  width: 92px;
-  white-space: nowrap;
+  border-color: var(--muted-foreground);
+  background: var(--muted);
+  color: var(--foreground);
 }
 
 /* --- One column, for phones ---------------------------------------- */
@@ -476,11 +313,11 @@ svg.verdict-glyph[data-verdict="bad"] {
     align-items: center;
     gap: 8px;
     padding: 8px 12px;
-    border-bottom: 1px solid var(--color-border);
-    background: var(--color-bg);
+    border-bottom: 1px solid var(--border);
+    background: var(--background);
   }
 
-  .queue-bar .btn {
+  .queue-bar [data-slot="button"] {
     height: 36px;
   }
 
@@ -494,7 +331,7 @@ svg.verdict-glyph[data-verdict="bad"] {
     z-index: 30;
     display: flex;
     border-right: 0;
-    background: var(--color-bg);
+    background: var(--background);
   }
 
   .queue-overlay-head {
@@ -503,11 +340,7 @@ svg.verdict-glyph[data-verdict="bad"] {
     align-items: center;
     justify-content: space-between;
     padding: 8px 12px;
-    border-bottom: 1px solid var(--color-border);
-  }
-
-  .queue-row {
-    padding-block: 11px;
+    border-bottom: 1px solid var(--border);
   }
 
   .work {
@@ -536,20 +369,18 @@ svg.verdict-glyph[data-verdict="bad"] {
     left: 0;
     z-index: 20;
     padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
-    border-top: 1px solid var(--color-border);
-    background: var(--color-bg);
+    border-top: 1px solid var(--border);
+    background: var(--background);
   }
 
   .verdict-row .verdict {
     height: 44px;
-    font-size: var(--text-sm);
+    font-size: 0.875rem;
   }
 
-  body:has(.review) .toast {
-    right: 12px;
-    bottom: calc(var(--verdict-bar-h) + 12px + env(safe-area-inset-bottom));
-    left: 12px;
-    transform: none;
+  /* Keeps toasts clear of the verdict bar; read by ToastHost. */
+  body:has(.review) {
+    --toast-bottom: calc(var(--verdict-bar-h) + 12px + env(safe-area-inset-bottom));
   }
 }
 

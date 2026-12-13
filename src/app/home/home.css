@@ -1,136 +1,44 @@
 /* Home screen. This file is outside any cascade layer, so its rules beat Tailwind utilities
    on the same element: a margin set here overrides an mt-* in the markup. */
 
-.home-title {
-  font-size: var(--text-3xl);
-  max-width: 20ch;
-}
-
-@media (min-width: 768px) {
-  .home-title {
-    font-size: var(--text-4xl);
-  }
-}
-
-.home-lede {
-  max-width: 640px;
-  font-size: var(--text-md);
-}
-
-.home-heading {
-  font-size: var(--text-lg);
-}
-
-.step-title {
-  font-family: var(--font-ui);
-  font-size: var(--text-base);
-  font-weight: 600;
-  line-height: var(--leading-snug);
-  color: var(--color-fg);
+.home-eyebrow {
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted-foreground);
 }
 
 .home-prose {
   max-width: 720px;
-  font-size: var(--text-sm);
+  font-size: 0.875rem;
+  line-height: 1.625;
+  text-wrap: pretty;
+  color: var(--muted-foreground);
 }
 
-/* --- The input panel ----------------------------------------------- */
+/* --- Numbered steps: tabular numerals 01, 02, 03 ------------------- */
 
-.drop-panel {
-  position: relative;
-}
-
-.drop-panel[data-dragging="true"] {
-  border-color: var(--color-accent);
-}
-
-.drop-overlay {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  border: 2px dashed var(--color-accent);
-  border-radius: inherit;
-  background: color-mix(in srgb, var(--color-surface) 86%, transparent);
-  color: var(--color-fg);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  pointer-events: none;
-}
-
-.field.chat-input {
-  min-height: 120px;
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  line-height: 1.6;
-}
-
-/* A model name can be long; this button may wrap instead of running off a narrow screen. */
-.btn.btn-wrap {
-  height: auto;
-  min-height: 34px;
-  padding-block: 8px;
-  white-space: normal;
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-
-/* As tall as the field beside it, and no shorter than a button when it wraps below. */
-.btn.btn-match {
-  height: auto;
-  min-height: 34px;
-}
-
-.preview-clip {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.progress-track {
-  height: 2px;
-  overflow: hidden;
-  border-radius: 1px;
-  background: var(--color-border);
-}
-
-.progress-track > span {
-  display: block;
-  height: 100%;
-  background: var(--color-accent);
-  transition: width 200ms var(--ease-ab);
-}
-
-/* --- Numbered steps: ember tabular numerals 01, 02, 03 ------------- */
-
-.steps {
+.home-steps {
   margin: 0;
   padding: 0;
   list-style: none;
   counter-reset: step;
 }
 
-.steps > li {
+.home-steps > li {
   counter-increment: step;
 }
 
-.steps > li::before {
+.home-steps > li::before {
   content: counter(step, decimal-leading-zero);
   display: block;
   margin-bottom: 4px;
-  font-family: var(--font-numeral);
-  font-size: var(--text-xl);
+  font-size: 1.25rem;
   font-weight: 500;
-  font-feature-settings: "tnum" 1, "lnum" 1, "zero" 1;
+  font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
   line-height: 1;
-  color: var(--color-ember-600);
-}
-
-[data-theme="dark"] .steps > li::before {
-  color: var(--color-ember-400);
+  color: var(--primary);
 }

@@ -1,8 +1,13 @@
 // The queue order and triage. Keyless signals rank in the browser; a saved key can rank with
 // a model instead. Either way the ranking only orders the queue.
 
-import { ListOrdered, LoaderCircle } from "lucide-react";
+import { ListOrdered } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Spinner } from "@/components/ui/spinner";
 
 import { LlmError, type ProviderConfig, type TriageProgress } from "../../contracts/llm";
 import type { QueueView, ReviewAction, ReviewState } from "../../contracts/review";
@@ -87,39 +92,34 @@ export function OrderControls({ corpus, state, provider, dispatch, openSettings 
 
   return (
     <div className="grid gap-2">
-      <label className="flex items-center gap-2 text-xs text-fg-3">
+      <label className="flex items-center gap-2 text-xs text-muted-foreground">
         order
-        <select
-          aria-label="Order"
-          className="select min-w-0 flex-1"
-          value={state.view.order}
-          {...orderSelect}
-        >
-          <option value="imported">as imported</option>
-          <option value="likely-problems">likely problems first</option>
-        </select>
+        <NativeSelect size="sm" aria-label="Order" className="min-w-0 flex-1" value={state.view.order} {...orderSelect}>
+          <NativeSelectOption value="imported">as imported</NativeSelectOption>
+          <NativeSelectOption value="likely-problems">likely problems first</NativeSelectOption>
+        </NativeSelect>
       </label>
 
       {state.view.order === "likely-problems" && ranking ? (
-        <div className="text-xs leading-normal text-fg-3">
+        <div className="text-xs leading-normal text-muted-foreground">
           {ranking.source === "signals" ? (
             "Ordered by signals computed in this browser: the user pushed back, asked again, the answer declines, the length is unusual."
           ) : partial && coverage ? (
-            <span className="text-fg-2">
+            <span className="text-foreground">
               {ranking.model ?? "The model"} ranked {coverage.ranked} of {coverage.of} items; the rest follow in
               imported order.
               {provider ? (
                 <>
                   {" "}
-                  <button
+                  <Button
                     ref={retryRef}
-                    type="button"
-                    className="link aria-disabled:opacity-50"
+                    variant="link"
+                    className="h-auto p-0 text-xs underline aria-disabled:opacity-50"
                     aria-disabled={busy}
                     onClick={() => void rankWithProvider(provider, true)}
                   >
                     Rank the other {coverage.missing.length}
-                  </button>
+                  </Button>
                 </>
               ) : null}
             </span>
@@ -135,48 +135,53 @@ export function OrderControls({ corpus, state, provider, dispatch, openSettings 
         <div className="grid gap-1">
           <div className="flex flex-wrap items-center gap-2">
             {/* aria-disabled, not disabled: a disabled button drops the focus the click put there. */}
-            <button
+            <Button
               ref={rankRef}
-              type="button"
-              className="btn btn-secondary btn-sm max-w-full justify-self-start aria-disabled:opacity-50"
+              variant="outline"
+              size="sm"
+              className="max-w-full justify-self-start aria-disabled:opacity-50"
               aria-disabled={busy}
               aria-busy={busy}
               onClick={() => void rankWithProvider(provider, false)}
             >
-              {busy ? <LoaderCircle className="animate-spin" aria-hidden /> : <ListOrdered aria-hidden />}
+              {busy ? <Spinner aria-hidden /> : <ListOrdered aria-hidden />}
               <span className="truncate">Rank with {provider.model}</span>
-            </button>
+            </Button>
             {progress ? (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => {
                   rankRef.current?.focus();
                   running.current?.abort();
                 }}
               >
                 Cancel ranking
-              </button>
+              </Button>
             ) : null}
           </div>
-          <div className="text-xs leading-normal text-fg-3">
-            <span role="status" className="tnum">
+          <div className="text-xs leading-normal text-muted-foreground">
+            <span role="status" className="tabular-nums">
               {progress ? `ranking · ${progress.done} of ${progress.total}. ` : ""}
             </span>
             Sends the first {MODEL_LIMIT} items, shortened, to {providerName(provider)}.
           </div>
           {error ? (
-            <div role="alert" className="text-xs leading-normal text-bad">
+            <Alert variant="destructive" className="text-xs leading-normal">
               {error}
-            </div>
+            </Alert>
           ) : null}
         </div>
       ) : (
-        <div className="text-xs leading-normal text-fg-3">
+        <div className="text-xs leading-normal text-muted-foreground">
           A model can rank the queue too.{" "}
-          <button type="button" className="link-quiet" onClick={openSettings}>
+          <Button
+            variant="link"
+            className="h-auto p-0 text-xs text-muted-foreground underline hover:text-foreground"
+            onClick={openSettings}
+          >
             Set up a key
-          </button>
+          </Button>
         </div>
       )}
     </div>

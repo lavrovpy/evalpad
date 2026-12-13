@@ -1,6 +1,13 @@
 import { Pencil, Trash2 } from "lucide-react";
 import { useId, useState, type KeyboardEvent } from "react";
 
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Textarea } from "@/components/ui/textarea";
+
 import type { Comment } from "../../contracts/review";
 import { oneLine } from "./format";
 import { KeyHint } from "./KeyHint";
@@ -13,6 +20,7 @@ export interface CommentDraft {
 
 const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 const QUOTE_MAX = 160;
+const CARD = "comment-card mt-1.5 mb-3 gap-0 overflow-visible px-3 py-2.5 leading-normal whitespace-normal";
 
 interface CommentCardProps {
   comment: Comment;
@@ -25,13 +33,13 @@ interface CommentCardProps {
 
 export function CommentCard({ comment, domId, flash, onHot, onEdit, onDelete }: CommentCardProps) {
   return (
-    <div
+    <Card
       id={domId}
       data-testid="comment"
       // The review screen moves focus here after the comment is saved.
       data-comment-id={comment.id}
       tabIndex={-1}
-      className="comment-card"
+      className={CARD}
       data-flash={flash ? "true" : undefined}
       onMouseEnter={() => onHot(comment.id)}
       onMouseLeave={() => onHot(null)}
@@ -40,24 +48,28 @@ export function CommentCard({ comment, domId, flash, onHot, onEdit, onDelete }: 
     >
       <div className="flex items-center gap-1">
         <div className="comment-quote min-w-0 flex-1">“{oneLine(comment.quote, QUOTE_MAX)}”</div>
-        {comment.forbid ? <span className="chip shrink-0">never say this</span> : null}
+        {comment.forbid ? (
+          <Badge variant="outline" className="shrink-0">
+            never say this
+          </Badge>
+        ) : null}
         <div className="comment-actions">
-          <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label="Edit comment" onClick={onEdit}>
+          <Button variant="ghost" size="icon-sm" aria-label="Edit comment" onClick={onEdit}>
             <Pencil aria-hidden />
-          </button>
-          <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label="Delete comment" onClick={onDelete}>
+          </Button>
+          <Button variant="ghost" size="icon-sm" aria-label="Delete comment" onClick={onDelete}>
             <Trash2 aria-hidden />
-          </button>
+          </Button>
         </div>
       </div>
       <div className="comment-text mt-1">{comment.body}</div>
       {comment.suggestion ? (
         <div className="mt-1.5">
-          <span className="text-fg-3">should have said: </span>
+          <span className="text-muted-foreground">should have said: </span>
           <span className="comment-text">{comment.suggestion}</span>
         </div>
       ) : null}
-    </div>
+    </Card>
   );
 }
 
@@ -92,70 +104,63 @@ export function Composer({ quote, allowForbid, value, onChange, onSave, onCancel
   };
 
   return (
-    <div className="composer" data-composer="" onKeyDown={onKeyDown}>
+    <Card className={CARD} data-composer="" onKeyDown={onKeyDown}>
       <div className="comment-quote">“{oneLine(quote, QUOTE_MAX)}”</div>
 
-      <label className="field-label mt-3" htmlFor={`${id}-body`}>
-        What is wrong here
-      </label>
-      <textarea
-        id={`${id}-body`}
-        className="field"
-        rows={2}
-        value={value.body}
-        onChange={(event) => {
-          onChange({ ...value, body: event.target.value });
-          if (problem) setProblem(null);
-        }}
-      />
+      <FieldGroup className="mt-3 gap-3">
+        <Field className="gap-1.5">
+          <FieldLabel htmlFor={`${id}-body`}>What is wrong here</FieldLabel>
+          <Textarea
+            id={`${id}-body`}
+            rows={2}
+            value={value.body}
+            onChange={(event) => {
+              onChange({ ...value, body: event.target.value });
+              if (problem) setProblem(null);
+            }}
+          />
+        </Field>
 
-      <label className="field-label mt-3" htmlFor={`${id}-suggestion`}>
-        What it should have said
-      </label>
-      <textarea
-        id={`${id}-suggestion`}
-        className="field"
-        rows={2}
-        placeholder="optional"
-        value={value.suggestion}
-        onChange={(event) => onChange({ ...value, suggestion: event.target.value })}
-      />
+        <Field className="gap-1.5">
+          <FieldLabel htmlFor={`${id}-suggestion`}>What it should have said</FieldLabel>
+          <Textarea
+            id={`${id}-suggestion`}
+            rows={2}
+            placeholder="optional"
+            value={value.suggestion}
+            onChange={(event) => onChange({ ...value, suggestion: event.target.value })}
+          />
+        </Field>
 
-      {allowForbid ? (
-        <div className="mt-3">
-          <label className="flex items-center gap-2 text-sm text-fg">
-            <input
-              type="checkbox"
+        {allowForbid ? (
+          <Field orientation="horizontal">
+            <Checkbox
+              id={`${id}-forbid`}
               checked={value.forbid}
-              onChange={(event) => onChange({ ...value, forbid: event.target.checked })}
+              onCheckedChange={(checked) => onChange({ ...value, forbid: checked })}
             />
-            <span>This exact text must never appear</span>
-          </label>
-          <div className="field-help">Exported as a string a good answer must not contain.</div>
-        </div>
-      ) : null}
+            <FieldContent>
+              <FieldLabel htmlFor={`${id}-forbid`} className="font-normal">
+                This exact text must never appear
+              </FieldLabel>
+              <FieldDescription className="text-xs">Exported as a string a good answer must not contain.</FieldDescription>
+            </FieldContent>
+          </Field>
+        ) : null}
 
-      {problem ? (
-        <div role="alert" className="mt-3 text-xs text-bad">
-          {problem}
-        </div>
-      ) : null}
+        {problem ? <FieldError className="text-xs">{problem}</FieldError> : null}
+      </FieldGroup>
 
       <div className="mt-3 flex items-center gap-2">
-        <button
-          type="button"
-          className="btn btn-primary btn-sm"
-          onClick={save}
-          aria-keyshortcuts="Meta+Enter Control+Enter"
-        >
+        <Button size="sm" onClick={save} aria-keyshortcuts="Meta+Enter Control+Enter">
           Save comment
           <KeyHint>{IS_MAC ? "⌘↵" : "Ctrl ↵"}</KeyHint>
-        </button>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel} aria-keyshortcuts="Escape">
+        </Button>
+        <Button variant="ghost" size="sm" onClick={onCancel} aria-keyshortcuts="Escape">
           Cancel
           <KeyHint>esc</KeyHint>
-        </button>
+        </Button>
       </div>
-    </div>
+    </Card>
   );
 }

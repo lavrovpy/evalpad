@@ -4,6 +4,10 @@
 import { Trash2 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+
 import type { SessionMeta } from "../../contracts/session";
 import { useApp } from "../AppContext";
 import { hrefFor } from "../route";
@@ -58,27 +62,34 @@ export function SavedSessions() {
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
-      <h2 ref={heading} id={headingId} tabIndex={-1} className="title home-heading">
+      <h2
+        ref={heading}
+        id={headingId}
+        tabIndex={-1}
+        className="text-lg leading-tight font-semibold tracking-tight text-foreground"
+      >
         Your sessions
       </h2>
       {problem ? (
-        <div role="alert" className="text-sm text-fg">
-          {problem}
-        </div>
+        <Alert variant="destructive">
+          <AlertDescription className="[overflow-wrap:anywhere]">{problem}</AlertDescription>
+        </Alert>
       ) : null}
       {newestFirst.length > 0 ? (
-        <ul aria-labelledby={headingId} className="panel divide-y divide-border">
-          {newestFirst.map((meta) => (
-            <SessionRow
-              key={meta.id}
-              meta={meta}
-              confirming={confirming === meta.id}
-              onAsk={() => setConfirming(meta.id)}
-              onKeep={() => setConfirming(null)}
-              onDelete={() => void remove(meta)}
-            />
-          ))}
-        </ul>
+        <Card className="gap-0 py-0">
+          <ul aria-labelledby={headingId} className="divide-y divide-border">
+            {newestFirst.map((meta) => (
+              <SessionRow
+                key={meta.id}
+                meta={meta}
+                confirming={confirming === meta.id}
+                onAsk={() => setConfirming(meta.id)}
+                onKeep={() => setConfirming(null)}
+                onDelete={() => void remove(meta)}
+              />
+            ))}
+          </ul>
+        </Card>
       ) : null}
     </section>
   );
@@ -117,20 +128,20 @@ function SessionRow({
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
       <div className="min-w-0 flex-1 basis-64">
         <a
-          className="link-quiet text-base font-medium [overflow-wrap:anywhere]"
+          className="text-base font-medium text-foreground underline decoration-border underline-offset-3 [overflow-wrap:anywhere] hover:decoration-foreground"
           href={hrefFor({ screen: "review", sessionId: meta.id })}
         >
           {meta.name}
         </a>
-        <div className="mt-1 text-xs leading-normal text-fg-3">
+        <div className="mt-1 text-xs leading-normal text-muted-foreground">
           {formatWords(meta.format, meta.markedBy)} ·{" "}
-          <span className="tnum">
+          <span className="tabular-nums">
             {counts.reviewed} of {counts.total} reviewed
           </span>
           {counts.bad > 0 ? (
             <>
               {" "}
-              · <span className="tnum">{counts.bad} bad</span>
+              · <span className="tabular-nums">{counts.bad} bad</span>
             </>
           ) : null}{" "}
           · changed <time dateTime={meta.updatedAt}>{formatDay(meta.updatedAt)}</time>
@@ -143,24 +154,25 @@ function SessionRow({
             if (event.key === "Escape") keep();
           }}
         >
-          <span className="text-xs text-fg-3">its labels and comments go too</span>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onDelete}>
+          <span className="text-xs text-muted-foreground">its labels and comments go too</span>
+          <Button type="button" variant="destructive" size="sm" onClick={onDelete}>
             Delete
-          </button>
-          <button type="button" className="btn btn-ghost btn-sm" autoFocus onClick={keep}>
+          </Button>
+          <Button type="button" variant="ghost" size="sm" autoFocus onClick={keep}>
             Keep
-          </button>
+          </Button>
         </div>
       ) : (
-        <button
+        <Button
           ref={askButton}
           type="button"
-          className="btn btn-ghost btn-sm btn-icon"
+          variant="ghost"
+          size="icon-sm"
           aria-label={`Delete ${meta.name}`}
           onClick={onAsk}
         >
           <Trash2 aria-hidden />
-        </button>
+        </Button>
       )}
     </li>
   );

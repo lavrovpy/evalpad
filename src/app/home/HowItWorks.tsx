@@ -3,7 +3,7 @@
 
 import { useId, type ReactNode } from "react";
 
-import { Kbd } from "../../ui/Kbd";
+import { Kbd } from "@/components/ui/kbd";
 
 const FORMATS: { name: string; shape: ReactNode }[] = [
   {
@@ -58,23 +58,23 @@ function Steps() {
   const id = useId();
   return (
     <section aria-labelledby={id} className="flex flex-col gap-4">
-      <h2 id={id} className="eyebrow">
+      <h2 id={id} className="home-eyebrow">
         How it works
       </h2>
-      <ol className="steps grid gap-8 md:grid-cols-3">
+      <ol className="home-steps grid gap-8 md:grid-cols-3">
         <li className="flex flex-col gap-1.5">
-          <h3 className="step-title">Paste or drop history</h3>
+          <h3 className="text-base leading-snug font-semibold text-foreground">Paste or drop history</h3>
           <p className="home-prose">A session log, an export or a transcript. It is read here, in your browser.</p>
         </li>
         <li className="flex flex-col gap-1.5">
-          <h3 className="step-title">Review with one key per answer</h3>
+          <h3 className="text-base leading-snug font-semibold text-foreground">Review with one key per answer</h3>
           <p className="home-prose">
             <Kbd>g</Kbd> good, <Kbd>b</Kbd> bad. Tag failures in your own words and comment on the exact passage
             that went wrong.
           </p>
         </li>
         <li className="flex flex-col gap-1.5">
-          <h3 className="step-title">Copy instructions for your agent</h3>
+          <h3 className="text-base leading-snug font-semibold text-foreground">Copy instructions for your agent</h3>
           <p className="home-prose">
             What to change and where, with the evidence for each point and proposed eval cases.
           </p>
@@ -88,7 +88,7 @@ function Privacy() {
   const id = useId();
   return (
     <section aria-labelledby={id} className="flex flex-col gap-4">
-      <h2 id={id} className="eyebrow">
+      <h2 id={id} className="home-eyebrow">
         Where your text goes
       </h2>
       <div className="flex flex-col gap-3">
@@ -112,14 +112,14 @@ function Formats() {
   const id = useId();
   return (
     <section aria-labelledby={id} className="flex flex-col gap-4">
-      <h2 id={id} className="eyebrow">
+      <h2 id={id} className="home-eyebrow">
         Reads without a key
       </h2>
       <dl className="grid max-w-[720px] gap-x-6 gap-y-2 text-sm sm:grid-cols-[13rem_minmax(0,1fr)]">
         {FORMATS.map((format) => (
           <div key={format.name} className="contents">
-            <dt className="font-medium text-fg">{format.name}</dt>
-            <dd className="mb-2 text-fg-2 [overflow-wrap:anywhere] sm:mb-0">{format.shape}</dd>
+            <dt className="font-medium text-foreground">{format.name}</dt>
+            <dd className="mb-2 text-muted-foreground [overflow-wrap:anywhere] sm:mb-0">{format.shape}</dd>
           </div>
         ))}
       </dl>

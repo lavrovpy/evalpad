@@ -106,10 +106,10 @@ export function ExportScreen() {
   };
 
   return (
-    <main className="scroll min-h-0 flex-1 lg:flex">
+    <main className="min-h-0 flex-1 overflow-auto [scrollbar-width:thin] lg:flex">
       <h1 className="sr-only">Export {session.meta.name}</h1>
 
-      <div className="scroll border-border lg:w-[440px] lg:shrink-0 lg:border-r">
+      <div className="overflow-auto border-border [scrollbar-width:thin] lg:w-[440px] lg:shrink-0 lg:border-r">
         <div className="flex flex-col gap-8 px-6 py-6">
           <StatTiles stats={stats} />
           {evidence.bad.length === 0 ? <NothingToChange reviewHref={reviewHref} /> : null}
@@ -171,9 +171,9 @@ export function ExportScreen() {
 
 function NothingToChange({ reviewHref }: { reviewHref: string }) {
   return (
-    <div className="rounded-md border border-border bg-bg-subtle px-4 py-3 text-sm text-fg-2">
+    <div className="rounded-lg border border-border bg-muted px-4 py-3 text-sm text-muted-foreground">
       No item is marked bad, so the export has nothing to change yet.{" "}
-      <a className="link" href={reviewHref}>
+      <a className="font-medium text-primary underline underline-offset-4" href={reviewHref}>
         Back to the review
       </a>
     </div>

@@ -1,8 +1,11 @@
 import { useMemo, useState, type Ref } from "react";
 
+import { Button } from "@/components/ui/button";
+
 import { TOOL_TEXT_MAX, type Conversation, type Item, type ToolEvent } from "../../contracts/items";
 import type { Comment } from "../../contracts/review";
 import type { CommentDraft } from "./Comments";
+import { Disclosure } from "./Disclosure";
 import type { Draft } from "./drafts";
 import { FieldText } from "./FieldText";
 import { clipText, formatDate } from "./format";
@@ -66,39 +69,35 @@ export function ItemView(props: ItemViewProps) {
   return (
     <article>
       <header className="mb-5">
-        <h2 className="item-heading tnum">#{item.n}</h2>
+        <h2 className="text-xl leading-tight font-semibold tracking-tight tabular-nums">#{item.n}</h2>
         {meta.length > 0 ? (
-          <div className="mt-1 text-sm text-fg-3 [overflow-wrap:anywhere]">{meta.join(" · ")}</div>
+          <div className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">{meta.join(" · ")}</div>
         ) : null}
       </header>
 
       {conversation?.system ? (
-        <details className="disclosure mb-3">
-          <summary>system prompt</summary>
-          <div className="disclosure-body">
-            <div className="context-text">{conversation.system}</div>
-          </div>
-        </details>
+        <Disclosure label="system prompt" className="mb-3">
+          <div className="context-text">{conversation.system}</div>
+        </Disclosure>
       ) : null}
 
       {place.earlier.length > 0 ? (
-        <details className="disclosure mb-3">
-          <summary>earlier in this conversation ({place.earlier.length})</summary>
-          <div className="disclosure-body">
+        <Disclosure label={`earlier in this conversation (${place.earlier.length})`} className="mb-3">
+          <div className="grid gap-3">
             {place.earlier.map((earlier) => (
               <EarlierTurn key={earlier.id} item={earlier} />
             ))}
           </div>
-        </details>
+        </Disclosure>
       ) : null}
 
       <div className="mt-6">
-        <div className="eyebrow mb-2">prompt</div>
+        <div className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">prompt</div>
         <FieldText {...fieldProps("prompt")} label="Prompt" text={item.prompt} containerRef={props.promptRef} />
       </div>
 
       <div className="mt-6">
-        <div className="eyebrow mb-2">response</div>
+        <div className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">response</div>
         <FieldText
           {...fieldProps("response")}
           label="Response"
@@ -119,20 +118,20 @@ function EarlierTurn({ item }: { item: Item }) {
 
   return (
     <div className="earlier-turn">
-      <div className="eyebrow tnum">#{item.n} · prompt</div>
+      <div className="text-xs font-medium tracking-wide text-muted-foreground uppercase tabular-nums">#{item.n} · prompt</div>
       <div className="context-text">{whole ? item.prompt : prompt.text + (prompt.clipped ? "…" : "")}</div>
-      <div className="eyebrow">response</div>
+      <div className="text-xs font-medium tracking-wide text-muted-foreground uppercase">response</div>
       <div className="context-text">{whole ? item.response : response.text + (response.clipped ? "…" : "")}</div>
       {prompt.clipped || response.clipped ? (
         <div className="text-xs">
-          <button
-            type="button"
-            className="link-quiet"
+          <Button
+            variant="link"
+            className="h-auto p-0 text-xs text-muted-foreground underline hover:text-foreground"
             aria-expanded={whole}
             onClick={() => setWhole((value) => !value)}
           >
             {whole ? "show less" : "show all"}
-          </button>
+          </Button>
         </div>
       ) : null}
     </div>
@@ -141,22 +140,21 @@ function EarlierTurn({ item }: { item: Item }) {
 
 function ToolEvents({ tools }: { tools: ToolEvent[] }) {
   return (
-    <details className="disclosure mt-4">
-      <summary>tool calls ({tools.length})</summary>
-      <ol className="disclosure-body">
+    <Disclosure label={`tool calls (${tools.length})`} className="mt-4">
+      <ol className="grid gap-3">
         {tools.map((tool, index) => (
           <li key={index}>
             <div className="flex items-baseline gap-2 text-xs">
-              <span className="eyebrow">{tool.kind}</span>
-              {tool.name ? <code>{tool.name}</code> : null}
+              <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{tool.kind}</span>
+              {tool.name ? <code className="font-mono">{tool.name}</code> : null}
             </div>
-            <pre className="tool-text">{tool.text}</pre>
+            <pre className="mt-1 max-h-80 overflow-auto rounded-md bg-muted px-2.5 py-2 font-mono text-xs leading-normal whitespace-pre-wrap wrap-anywhere">{tool.text}</pre>
             {tool.truncated ? (
-              <div className="field-help">Cut at {TOOL_TEXT_MAX} characters when it was imported.</div>
+              <div className="mt-1.5 text-xs text-muted-foreground">Cut at {TOOL_TEXT_MAX} characters when it was imported.</div>
             ) : null}
           </li>
         ))}
       </ol>
-    </details>
+    </Disclosure>
   );
 }
