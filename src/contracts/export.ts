@@ -1,7 +1,7 @@
 // What leaves the app: Markdown for an agent and JSON for programs. Both are built from the
 // same Evidence, so they cannot disagree.
 
-import type { SourceFormat } from "./items";
+import type { SourceFormat, ToolEvent } from "./items";
 import type { DraftCheck } from "./llm";
 import type { ReviewCounts, Verdict } from "./review";
 
@@ -36,6 +36,8 @@ export interface EvidenceItem {
   comments: EvidenceComment[];
   conversationTitle?: string;
   system?: string;
+  /** The tool calls and results of the exchange, in order. Often where an agent's failure is. */
+  tools?: ToolEvent[];
   /**
    * The exchanges before this one in its conversation, oldest first. Absent for a first
    * turn and for an item that is not a turn of a conversation.
@@ -117,16 +119,17 @@ export interface ModelInstructions {
   check: DraftCheck;
   /** A hash of the evidence they were written from. A different hash means they are stale. */
   evidenceHash: string;
+  /** Which evidenceHash rule made it; absent on instructions saved before there were versions. */
+  evidenceHashVersion?: number;
 }
 
 export interface MarkdownOptions {
   includeEvalCases: boolean;
   /** Longer prompts and responses are clipped, and the clip is marked. Quotes are never clipped. */
   clipAt: number;
-  exportedAt: string;
 }
 
-export const DEFAULT_MARKDOWN_OPTIONS: Omit<MarkdownOptions, "exportedAt"> = {
+export const DEFAULT_MARKDOWN_OPTIONS: MarkdownOptions = {
   includeEvalCases: true,
   clipAt: 700,
 };
@@ -156,6 +159,7 @@ export interface ExportBundle {
     tags: string[];
     note?: string;
     comments: (EvidenceComment & { start: number; end: number })[];
+    tools?: ToolEvent[];
   }[];
   instructions: Instruction[];
   evalCases: EvalCase[];

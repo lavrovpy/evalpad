@@ -192,6 +192,17 @@ describe("chatgptExportParser.parse on edge cases", () => {
     ]);
   });
 
+  it("keeps a message the user sent before the answer came as part of the prompt it answers", () => {
+    const mapping = chain([
+      { id: "u1", role: "user", content: text("Do not contact Alice.") },
+      { id: "u2", role: "user", content: text("Respond by email.") },
+      { id: "a", role: "assistant", content: text("Understood: email only, and not to Alice.") },
+    ]);
+    const result = chatgptExportParser.parse(JSON.stringify({ id: "c", mapping, current_node: "a" }));
+    expect(result.items.map((i) => i.prompt)).toEqual(["Do not contact Alice.\n\nRespond by email."]);
+    expect(result.warnings.map((w) => w.code)).not.toContain("prompt-without-response");
+  });
+
   it("does not attach the answer to a screenshot sent alone to the prompt before it", () => {
     const screenshot = {
       content_type: "multimodal_text",

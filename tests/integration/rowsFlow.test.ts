@@ -44,7 +44,7 @@ function exportWithBad(text: string, fileName: string, n: number) {
       evidence,
       instructions,
       evalCases,
-      options: { includeEvalCases: true, clipAt: 700, exportedAt: NOW },
+      options: { includeEvalCases: true, clipAt: 700 },
     }),
     json: JSON.stringify(buildBundle({ session, evidence, instructions, evalCases, exportedAt: NOW })),
   };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Comment } from "../../contracts/review";
-import { anchorComment, anchorComments, makeComment, segmentText } from "./anchor";
+import { anchorComments, isLive, makeComment, segmentText } from "./anchor";
 
 const NOW = "2026-11-02T09:30:00.000Z";
 
@@ -108,66 +108,41 @@ describe("makeComment", () => {
   });
 });
 
-describe("anchorComment", () => {
+describe("isLive", () => {
   const start = RESPONSE.indexOf("pnpm add zod");
   const comment = liveComment("c1", RESPONSE, start, start + "pnpm add zod".length);
 
   it("is live when the quote is still at its offsets", () => {
-    const result = anchorComment(comment, RESPONSE);
-    expect(result.status).toBe("live");
-    expect(result.comment).toEqual(comment);
+    expect(isLive(comment, RESPONSE)).toBe(true);
   });
 
-  it("moves to the new offsets when the text shifted and the quote occurs once", () => {
-    const edited = `Short answer: ${RESPONSE}`;
-    const result = anchorComment(comment, edited);
-
-    expect(result.status).toBe("moved");
-    expect(result.comment.start).toBe(edited.indexOf("pnpm add zod"));
-    expect(edited.slice(result.comment.start, result.comment.end)).toBe("pnpm add zod");
-    expect(comment.start).toBe(start);
-  });
-
-  it("is orphaned, unchanged, when the quote is gone or occurs more than once", () => {
-    const gone = anchorComment(comment, "Run `npm i zod` instead.");
-    expect(gone).toEqual({ comment, status: "orphaned" });
-
-    const twice = anchorComment(comment, "pnpm add zod, or pnpm add zod@next.");
-    expect(twice).toEqual({ comment, status: "orphaned" });
-  });
-
-  it("counts overlapping occurrences as more than one", () => {
-    const echo: Comment = { ...comment, start: 0, end: 4, quote: "haha" };
-    expect(anchorComment(echo, "Well, hahaha.").status).toBe("orphaned");
+  it("is not live when the quote is elsewhere or gone: the comment is never moved", () => {
+    expect(isLive(comment, `Short answer: ${RESPONSE}`)).toBe(false);
+    expect(isLive(comment, "Run `npm i zod` instead.")).toBe(false);
   });
 
   it("does not read negative offsets as live", () => {
     const tail: Comment = { ...comment, start: -4, end: RESPONSE.length, quote: RESPONSE.slice(-4) };
-    const result = anchorComment(tail, RESPONSE);
-    expect(result.status).toBe("moved");
-    expect(result.comment.start).toBe(RESPONSE.length - 4);
+    expect(isLive(tail, RESPONSE)).toBe(false);
   });
 
-  it("orphans a comment with an empty quote", () => {
-    const empty: Comment = { ...comment, start: 0, end: 0, quote: "" };
-    expect(anchorComment(empty, RESPONSE).status).toBe("orphaned");
+  it("is not live with an empty quote", () => {
+    expect(isLive({ ...comment, start: 0, end: 0, quote: "" }, RESPONSE)).toBe(false);
   });
 });
 
 describe("anchorComments", () => {
-  it("keeps every comment, sorts the anchored ones by position, and gives moved ones their new offsets", () => {
-    const original = "Alpha beta gamma delta. Alpha again.";
-    const gamma = liveComment("gamma", original, 11, 16);
-    const beta = liveComment("beta", original, 6, 10);
-    const alpha = liveComment("alpha", original, 0, 5);
-    const lost: Comment = { ...liveComment("lost", original, 17, 22), quote: "epsilon" };
+  it("keeps every comment and sorts the live ones by position", () => {
+    const text = "Alpha beta gamma delta. Alpha again.";
+    const gamma = liveComment("gamma", text, 11, 16);
+    const beta = liveComment("beta", text, 6, 10);
+    const alpha = liveComment("alpha", text, 0, 5);
+    const lost: Comment = { ...liveComment("lost", text, 17, 22), quote: "epsilon" };
 
-    const edited = `Note: ${original}`;
-    const { live, orphaned } = anchorComments([gamma, lost, alpha, beta], edited);
+    const { live, orphaned } = anchorComments([gamma, lost, alpha, beta], text);
 
-    expect(live.map((c) => c.id)).toEqual(["beta", "gamma"]);
-    expect(live[0]?.start).toBe(edited.indexOf("beta"));
-    expect(orphaned.map((c) => c.id)).toEqual(["lost", "alpha"]);
+    expect(live.map((c) => c.id)).toEqual(["alpha", "beta", "gamma"]);
+    expect(orphaned.map((c) => c.id)).toEqual(["lost"]);
   });
 
   it("orders comments that start together by their end", () => {

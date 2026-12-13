@@ -24,8 +24,19 @@ export function modelCoverage(corpus: Corpus, ranking: Ranking, limit: number): 
  * The corpus and limit that make rankWithModel rank only `missing`. It ranks the first `limit`
  * items by number and reads each one's next message from the corpus, so the item after each
  * missing one rides along, numbered after all of them, where the limit leaves it unranked.
+ * Only an item of the first `rangeLimit` rides along: a first pass sends no other.
  */
-export function retryCorpus(corpus: Corpus, missing: Item[]): { corpus: Corpus; limit: number } {
+export function retryCorpus(
+  corpus: Corpus,
+  missing: Item[],
+  rangeLimit: number,
+): { corpus: Corpus; limit: number; nextAllowed: ReadonlySet<string> } {
+  const nextAllowed = new Set(
+    [...corpus.items]
+      .sort((a, b) => a.n - b.n)
+      .slice(0, rangeLimit)
+      .map((item) => item.id),
+  );
   const chosen = new Set(missing.map((item) => item.id));
   const byPosition = new Map<string, Item>();
   for (const item of corpus.items) {
@@ -33,17 +44,18 @@ export function retryCorpus(corpus: Corpus, missing: Item[]): { corpus: Corpus; 
       byPosition.set(`${item.conversationId}\u0000${item.turn}`, item);
     }
   }
-  let after = Math.max(0, ...corpus.items.map((item) => item.n));
+  // A loop, not Math.max(...items): spreading a very large history overflows the call stack.
+  let after = corpus.items.reduce((max, item) => Math.max(max, item.n), 0);
   const followers: Item[] = [];
   for (const item of missing) {
     if (item.conversationId === undefined || item.turn === undefined) continue;
     const next = byPosition.get(`${item.conversationId}\u0000${item.turn + 1}`);
-    if (next && !chosen.has(next.id)) {
+    if (next && !chosen.has(next.id) && nextAllowed.has(next.id)) {
       chosen.add(next.id);
       followers.push({ ...next, n: ++after });
     }
   }
-  return { corpus: { ...corpus, items: [...missing, ...followers] }, limit: missing.length };
+  return { corpus: { ...corpus, items: [...missing, ...followers] }, limit: missing.length, nextAllowed };
 }
 
 export function mergeRanking(first: Ranking, retry: Ranking): Ranking {

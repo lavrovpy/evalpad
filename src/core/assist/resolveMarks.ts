@@ -17,6 +17,8 @@ export interface ResolveOptions {
   after?: number;
   /** The position of `marks[0]` in the whole reply, when these marks continue an earlier one. */
   firstIndex?: number;
+  /** The first accepted item starts a chat whatever the model says: text before it was skipped. */
+  startsChat?: boolean;
 }
 
 type Field = "prompt" | "response";
@@ -75,6 +77,14 @@ function checkLines(mark: SpanMark, field: Field, count: number, shown?: Resolve
   return undefined;
 }
 
+/** Where `anchor` occurs once in `text`; null when it is not there, "twice" when it is there more than once. */
+function onlyAt(text: string, anchor: string): number | null | "twice" {
+  const at = text.indexOf(anchor);
+  if (at === -1) return null;
+  // A second match starting inside the first still makes the passage ambiguous ("haha" in "hahaha").
+  return text.indexOf(anchor, at + 1) === -1 ? at : "twice";
+}
+
 function locate(
   input: string,
   index: LineIndex,
@@ -87,28 +97,42 @@ function locate(
   const { startLine, endLine, startsWith, endsWith } = mark;
 
   const firstStart = index.starts[startLine - 1] ?? 0;
+  const firstEnd = index.ends[startLine - 1] ?? input.length;
   const lastStart = index.starts[endLine - 1] ?? 0;
   let start = firstStart;
   let end = index.ends[endLine - 1] ?? input.length;
 
   // Exact substring search on purpose: an anchor the model corrected, re-quoted or reworded
-  // must fail here, because that is how a rewrite of the evidence is caught.
+  // must fail here, because that is how a rewrite of the evidence is caught. An anchor that
+  // occurs twice fails too: taking the first or the last would be a guess at the boundary.
   if (startsWith) {
-    const at = input.slice(firstStart, index.ends[startLine - 1]).indexOf(startsWith);
-    if (at === -1) {
+    const at = onlyAt(input.slice(firstStart, firstEnd), startsWith);
+    if (at === null) {
       return {
         reason: "anchor-not-found",
         detail: `the model's opening words for the ${field} are not in line ${startLine} of your text`,
       };
     }
-    start += at;
+    if (at === "twice") {
+      return {
+        reason: "anchor-ambiguous",
+        detail: `the model's opening words for the ${field} occur more than once in line ${startLine}`,
+      };
+    }
+    start = firstStart + at;
   }
   if (endsWith) {
-    const at = input.slice(lastStart, end).lastIndexOf(endsWith);
-    if (at === -1) {
+    const at = onlyAt(input.slice(lastStart, end), endsWith);
+    if (at === null) {
       return {
         reason: "anchor-not-found",
         detail: `the model's closing words for the ${field} are not in line ${endLine} of your text`,
+      };
+    }
+    if (at === "twice") {
+      return {
+        reason: "anchor-ambiguous",
+        detail: `the model's closing words for the ${field} occur more than once in line ${endLine}`,
       };
     }
     end = lastStart + at + endsWith.length;
@@ -153,6 +177,7 @@ function resolveItem(
   return {
     prompt: input.slice(prompt.start, prompt.end),
     response: input.slice(response.start, response.end),
+    newChat: mark.newChat === true,
     promptSpan: prompt,
     responseSpan: response,
   };
@@ -172,10 +197,17 @@ export function resolveMarks(
   const items: ResolvedItem[] = [];
   const refusals: MarkRefusal[] = [];
   let after = options.after ?? 0;
+  // A refused item that opened a chat still opens it: the next accepted item must not join
+  // the chat before the refused one.
+  let opensChat = options.startsChat === true;
 
   marks.forEach((mark, i) => {
     const outcome = resolveItem(input, index, mark, after, options.lines);
     if ("failure" in outcome) {
+      // Only a mark the text refused passes its boundary on. One refused for its lines or its
+      // order is a repeat of an item accepted before, or a mark outside the window.
+      const textRefused = ["anchor-not-found", "anchor-ambiguous", "empty"].includes(outcome.failure.reason);
+      if (mark.newChat === true && textRefused) opensChat = true;
       const n = firstIndex + i;
       refusals.push({
         index: n,
@@ -185,7 +217,8 @@ export function resolveMarks(
       });
       return;
     }
-    items.push(outcome);
+    items.push(opensChat ? { ...outcome, newChat: true } : outcome);
+    opensChat = false;
     after = outcome.responseSpan.end;
   });
 

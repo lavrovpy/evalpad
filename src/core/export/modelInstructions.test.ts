@@ -13,7 +13,7 @@ import {
   shopEvidence,
 } from "../../../tests/fixtures/export/shop";
 import { evidenceHash } from "./evidence";
-import { checkDraft, recheckInstructions, writeInstructions } from "./modelInstructions";
+import { checkDraft, recheckInstructions, savedCasesForExport, writeInstructions } from "./modelInstructions";
 import { templateEvalCases } from "./template";
 
 // The shop evidence has bad items #2, #5 and #9, and one good item, #1.
@@ -74,7 +74,7 @@ describe("checkDraft", () => {
       {
         title: "State the return window",
         change: "Add the 30-day window to the returns section.",
-        where: "prompts/support.md",
+        where: "The reviewer did not say where this lives. The model's guess, not checked: prompts/support.md",
         items: [2, 5],
         origin: "model",
       },
@@ -115,27 +115,57 @@ describe("checkDraft", () => {
     );
   });
 
-  it("uses the reviewer's target as where, whatever the model wrote", () => {
+  it("uses the reviewer's target as where, whatever the model wrote, and labels the model's path as a guess when there is none", () => {
     const one = draft({ instructions: [{ title: "T", change: "C", where: "src/prompts/fern.ts", items: [2] }] });
 
     expect(checkDraft(one, shopEvidence({ target: "prompts/support.md" })).instructions[0]?.where).toBe(
       "prompts/support.md",
     );
-    expect(checkDraft(one, shopEvidence()).instructions[0]?.where).toBe("src/prompts/fern.ts");
+    expect(checkDraft(one, shopEvidence()).instructions[0]?.where).toBe(
+      "The reviewer did not say where this lives. The model's guess, not checked: src/prompts/fern.ts",
+    );
   });
 
   it("drops eval cases for items that are not bad, and a second case for the same item", () => {
     const { evalCases, check } = checkDraft(
-      draft({ evalCases: [evalCase(9), evalCase(404), evalCase(1), evalCase(2), evalCase(9)] }),
+      draft({ evalCases: [evalCase(404), evalCase(1), evalCase(2), evalCase(5), evalCase(2)] }),
       shopEvidence(),
     );
 
     expect(evalCases.map((c) => [c.fromItem, c.origin])).toEqual([
       [2, "model"],
-      [5, "reviewer"],
-      [9, "model"],
+      [5, "model"],
     ]);
     expect(check.droppedCases).toBe(3);
+  });
+
+  it("drops a case for a bad item the reviewer gave no reason for, as the keyless export does", () => {
+    // #9 is bad with no tag, comment or note.
+    const { evalCases, check } = checkDraft(draft({ evalCases: [evalCase(9)] }), shopEvidence());
+
+    expect(evalCases.map((c) => c.fromItem)).not.toContain(9);
+    expect(check.droppedCases).toBe(1);
+  });
+
+  it("does not count a short string as removed when the reviewer forbids it too, since the case keeps it", () => {
+    const shortBan = { ...RETURNS, comments: [onResponse("90 days", "Wrong window.", { forbid: true })] };
+    const { evalCases, check } = checkDraft(
+      draft({ evalCases: [evalCase(2, { forbiddenStrings: ["90 days"] })] }),
+      shopEvidence({ bad: [shortBan, HOURS, EBIKES] }),
+    );
+
+    expect(evalCases.find((c) => c.fromItem === 2)?.forbiddenStrings).toEqual(["90 days"]);
+    expect(check.droppedForbidden).toBe(0);
+  });
+
+  it("drops a forbidden string too short to be specific, even when it is exact text", () => {
+    const { evalCases, check } = checkDraft(
+      draft({ evalCases: [evalCase(5, { forbiddenStrings: ["We", "8 to 20", "every day from 8 to 20"] })] }),
+      shopEvidence(),
+    );
+
+    expect(evalCases.find((c) => c.fromItem === 5)?.forbiddenStrings).toEqual(["every day from 8 to 20"]);
+    expect(check.droppedForbidden).toBe(2);
   });
 
   it("takes the input, system prompt, tags and id from the evidence, never from the model", () => {
@@ -242,6 +272,99 @@ describe("checkDraft", () => {
 });
 
 describe("recheckInstructions", () => {
+  it("drops a withdrawn passage from instructions saved before the model's strings were kept apart", () => {
+    const legacy: ModelInstructions = {
+      model: "claude-opus-5-5",
+      writtenAt: NOW,
+      instructions: [],
+      evalCases: [
+        {
+          id: "case-002",
+          fromItem: 2,
+          tags: ["Wrong policy"],
+          input: RETURNS.prompt,
+          intent: "Says 30 days.",
+          must: [],
+          mustNot: [],
+          // Saved merged: the reviewer's passage and a string of the model's own.
+          forbiddenStrings: ["within 90 days", "Just bring the receipt"],
+          origin: "model",
+        },
+      ],
+      check: { droppedCitations: 0, droppedInstructions: 0, droppedForbidden: 0, droppedCases: 0 },
+      evidenceHash: "old",
+    };
+    const unforbidden = { ...RETURNS, comments: RETURNS.comments.map(({ forbid: _forbid, ...c }) => c) };
+
+    const again = recheckInstructions(legacy, shopEvidence({ bad: [unforbidden, HOURS, EBIKES] }));
+    expect(again.evalCases.find((c) => c.fromItem === 2)?.forbiddenStrings).toEqual(["Just bring the receipt"]);
+  });
+
+  it("keeps a string the model proposed on its own after the reviewer withdraws the same one", async () => {
+    const reply = {
+      instructions: [],
+      eval_cases: [
+        { item: 2, intent: "Says 30 days.", must: [], must_not: [], forbidden_strings: ["within 90 days"] },
+      ],
+    };
+    const written = await writeInstructions(shopEvidence(), scriptedClient(reply).client, { now: NOW });
+    const unforbidden = { ...RETURNS, comments: RETURNS.comments.map(({ forbid: _forbid, ...c }) => c) };
+
+    const again = recheckInstructions(written, shopEvidence({ bad: [unforbidden, HOURS, EBIKES] }));
+    expect(again.evalCases.find((c) => c.fromItem === 2)?.forbiddenStrings).toEqual(["within 90 days"]);
+  });
+
+  it("replaces a cleared reviewer target with the no-target line, instead of keeping the old path", async () => {
+    const reply = { instructions: [{ title: "T", change: "C", where: "x", items: [2] }], eval_cases: [] };
+    const written = await writeInstructions(shopEvidence({ target: "prompts/support.md" }), scriptedClient(reply).client, {
+      now: NOW,
+    });
+    expect(written.instructions[0]?.where).toBe("prompts/support.md");
+
+    expect(recheckInstructions(written, shopEvidence()).instructions[0]?.where).toBe(
+      "The reviewer did not say where this lives. Find the prompt or code that produced these answers.",
+    );
+  });
+
+  it("keeps the worded where of a draft it checked before, instead of labelling it again", async () => {
+    const reply = {
+      instructions: [{ title: "T", change: "C", where: "prompts/support.md", items: [2] }],
+      eval_cases: [],
+    };
+    const written = await writeInstructions(shopEvidence(), scriptedClient(reply).client, { now: NOW });
+    const where = written.instructions[0]?.where;
+
+    expect(where).toBe("The reviewer did not say where this lives. The model's guess, not checked: prompts/support.md");
+    expect(recheckInstructions(written, shopEvidence()).instructions[0]?.where).toBe(where);
+  });
+
+  it("drops a passage the reviewer stopped forbidding after the model wrote, and keeps the model's own strings", async () => {
+    const reply = {
+      instructions: [],
+      eval_cases: [
+        {
+          item: 2,
+          intent: "The answer says returns are accepted for 30 days.",
+          must: [],
+          must_not: [],
+          forbidden_strings: ["Just bring the receipt"],
+        },
+      ],
+    };
+    const written = await writeInstructions(shopEvidence(), scriptedClient(reply).client, { now: NOW });
+    const forbiddenOf = (cases: { fromItem: number; forbiddenStrings: string[] }[]) =>
+      cases.find((c) => c.fromItem === 2)?.forbiddenStrings;
+
+    expect(forbiddenOf(savedCasesForExport(written.evalCases, shopEvidence()))).toEqual([
+      "within 90 days",
+      "Just bring the receipt",
+    ]);
+
+    const unforbidden = { ...RETURNS, comments: RETURNS.comments.map(({ forbid: _forbid, ...c }) => c) };
+    const evidence = shopEvidence({ bad: [unforbidden, HOURS, EBIKES] });
+    expect(forbiddenOf(recheckInstructions(written, evidence).evalCases)).toEqual(["Just bring the receipt"]);
+  });
+
   /** What a model wrote against the shop evidence, as the review state keeps it. */
   function writtenFor(evidence: Evidence, value: DraftInstructions): ModelInstructions {
     const { instructions, evalCases, check } = checkDraft(value, evidence);
@@ -327,6 +450,7 @@ describe("writeInstructions", () => {
       model: "claude-opus-5-5",
       writtenAt: NOW,
       evidenceHash: evidenceHash(evidence),
+      evidenceHashVersion: 2,
       instructions: [
         {
           title: "State the 30-day return window",
@@ -338,6 +462,7 @@ describe("writeInstructions", () => {
         },
       ],
       evalCases: [
+        // The model proposed the reviewer's passage too, so it is saved as the model's own.
         expect.objectContaining({ id: "case-002", forbiddenStrings: ["within 90 days"], origin: "model" }),
         expect.objectContaining({ id: "case-005", origin: "reviewer" }),
       ],

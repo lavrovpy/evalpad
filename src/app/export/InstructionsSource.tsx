@@ -2,10 +2,10 @@ import { LoaderCircle, PenLine } from "lucide-react";
 import { useId } from "react";
 
 import type { ModelInstructions } from "../../contracts/export";
-import type { ProviderConfig } from "../../contracts/llm";
+import type { DraftCheck, ProviderConfig } from "../../contracts/llm";
 import type { InstructionSource } from "./derive";
 import type { InstructionWriter } from "./useWriteInstructions";
-import { checkLines, recipientOf } from "./wording";
+import { checkLines, recheckLine, recipientOf } from "./wording";
 
 interface InstructionsSourceProps {
   /** The last instructions a model wrote for this review, if any. */
@@ -13,6 +13,8 @@ interface InstructionsSourceProps {
   source: InstructionSource;
   /** The evidence changed since the model wrote. */
   stale: boolean;
+  /** What the second check removed, when the labels changed since the model wrote. */
+  recheck: DraftCheck | undefined;
   onChoose(source: InstructionSource): void;
   provider: ProviderConfig | null;
   hasBad: boolean;
@@ -22,7 +24,7 @@ interface InstructionsSourceProps {
 }
 
 export function InstructionsSource(props: InstructionsSourceProps) {
-  const { model, source, stale, onChoose, provider, hasBad, writer } = props;
+  const { model, source, stale, recheck, onChoose, provider, hasBad, writer } = props;
   const headingId = useId();
   const canWrite = provider !== null && hasBad;
 
@@ -53,7 +55,10 @@ export function InstructionsSource(props: InstructionsSourceProps) {
       )}
 
       {model && source === "model" ? (
-        <div className="mt-3 text-sm text-fg-2">{checkLines(model.check).join(" ")}</div>
+        <div className="mt-3 text-sm text-fg-2">
+          {checkLines(model.check).join(" ")}
+          {recheck ? ` Checked again against your current labels: ${recheckLine(recheck)}` : ""}
+        </div>
       ) : null}
 
       {model && stale ? (
@@ -136,7 +141,8 @@ function WriteRow({ label, small, provider, writer, onWrite }: WriteRowProps) {
       </div>
       <p className="field-help">
         <span role="status">{writer.running ? "Writing. This can take a minute. " : ""}</span>
-        Sends the bad items, with your labels and comments, from this page to {recipientOf(provider)}.
+        Sends the bad items with your labels and comments, the system prompts of their chats, where the prompt lives,
+        and your notes and comments on up to 5 good items (not their text), from this page to {recipientOf(provider)}.
       </p>
     </div>
   );

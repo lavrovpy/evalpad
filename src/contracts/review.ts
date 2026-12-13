@@ -18,8 +18,7 @@ export interface TagDef {
  * A comment on a passage of an item's prompt or response.
  *
  * It stores the quote as well as the offsets. A comment whose quote is no longer the text
- * at its offsets is re-anchored when the quote occurs exactly once, and otherwise kept as
- * orphaned: never dropped, never attached to another passage.
+ * at its offsets is kept as orphaned: never dropped, never attached to another passage.
  */
 export interface Comment {
   id: string;
@@ -101,6 +100,8 @@ export interface UndoEntry {
 export interface UndoPatch {
   reviews?: Record<string, Review | null>;
   tags?: TagDef[];
+  /** The queue's tag filter, when the step removed the tag it filtered by. */
+  viewTag?: string | null;
 }
 
 export const UNDO_LIMIT = 200;

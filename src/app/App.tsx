@@ -94,7 +94,7 @@ function SessionScreens({ route }: { route: Exclude<Route, { screen: "home" }> }
   }
 
   return (
-    <SessionProvider value={{ session, dispatch: handle.dispatch, rename: handle.rename }}>
+    <SessionProvider value={{ session, dispatch: handle.dispatch }}>
       <TopBar route={route} session={{ name: session.meta.name, counts: session.meta.counts }} />
       {handle.saveError ? (
         <p role="alert" className="border-b border-border bg-bad-soft px-4 py-2 text-sm text-fg">

@@ -23,6 +23,8 @@ interface Change {
   /** New reviews by item id; null removes the review. */
   reviews?: Record<string, Review | null>;
   tags?: TagDef[];
+  /** Where the queue's tag filter goes when the change removes the tag it filters by. */
+  viewTag?: string | null;
 }
 
 export function reduce(state: ReviewState, action: ReviewAction): ReviewState {
@@ -133,8 +135,9 @@ function change(state: ReviewState, action: WorkAction): Change | null {
 
     case "renameTag": {
       const name = action.name.trim();
+      if (name === "") return null;
       const clash = findByName(state.tags, name);
-      if (name === "" || (clash && clash.id !== action.tagId)) return null;
+      if (clash && clash.id !== action.tagId) return mergeTag(state, action.tagId, clash);
       return onTag(state, action.tagId, `Renamed tag to “${name}”`, (tag) => ({ ...tag, name }));
     }
 
@@ -154,7 +157,12 @@ function change(state: ReviewState, action: WorkAction): Change | null {
           reviews[itemId] = normalize({ ...review, tags: review.tags.filter((id) => id !== tag.id) });
         }
       }
-      return { label: `Deleted tag “${tag.name}”`, tags: state.tags.filter((t) => t !== tag), reviews };
+      return {
+        label: `Deleted tag “${tag.name}”`,
+        tags: state.tags.filter((t) => t !== tag),
+        reviews,
+        ...(state.view.tag === tag.id ? { viewTag: null } : {}),
+      };
     }
 
     case "setNote": {
@@ -173,7 +181,8 @@ function change(state: ReviewState, action: WorkAction): Change | null {
     case "editComment": {
       const current = reviewOf(state, action.itemId);
       const target = current.comments.find((c) => c.id === action.commentId);
-      if (!target) return null;
+      // A comment says what is wrong; an edit that empties that is refused, as a new one is.
+      if (!target || action.changes.body?.trim() === "") return null;
       const edited = editComment(target, action.changes);
       return onItem(action.itemId, "Edited comment", {
         ...current,
@@ -205,6 +214,11 @@ function commit(state: ReviewState, next: Change | null, action: WorkAction): Re
     before.tags = state.tags;
     after.tags = next.tags;
   }
+  // Part of the step, so undo puts the filter back on the tag it restores, and redo moves it again.
+  if (next.viewTag !== undefined && next.viewTag !== state.view.tag) {
+    before.viewTag = state.view.tag;
+    after.viewTag = next.viewTag;
+  }
   for (const [itemId, review] of Object.entries(next.reviews ?? {})) {
     const old = state.reviews[itemId] ?? null;
     if (same(old, review)) continue;
@@ -216,7 +230,9 @@ function commit(state: ReviewState, next: Change | null, action: WorkAction): Re
   const applied = apply(state, after);
   const newest = state.undo[state.undo.length - 1];
   if (newest && continuesTyping(newest, next, action)) {
-    return { ...applied, undo: [...state.undo.slice(0, -1), { ...newest, after }], redo: [] };
+    // Typing back to the text from before typing began leaves nothing to undo.
+    const undo = same(newest.before, after) ? state.undo.slice(0, -1) : [...state.undo.slice(0, -1), { ...newest, after }];
+    return { ...applied, undo, redo: [] };
   }
 
   const entry: UndoEntry = { label: next.label, at: action.at, before, after };
@@ -253,6 +269,7 @@ function replay(state: ReviewState, direction: "undo" | "redo"): ReviewState {
 function apply(state: ReviewState, patch: UndoPatch): ReviewState {
   const next = { ...state };
   if (patch.tags) next.tags = patch.tags;
+  if (patch.viewTag !== undefined) next.view = { ...state.view, tag: patch.viewTag };
   if (patch.reviews) {
     const merged = Object.entries({ ...state.reviews, ...patch.reviews });
     next.reviews = Object.fromEntries(merged.filter((entry): entry is [string, Review] => entry[1] !== null));
@@ -280,6 +297,32 @@ function onTag(
   return {
     label: typeof label === "string" ? label : label(tag),
     tags: state.tags.map((t) => (t === tag ? update(t) : t)),
+  };
+}
+
+/**
+ * Renaming a tag to another tag's name merges the two: synonyms written on different days
+ * would otherwise split one failure pattern into two smaller ones. The other tag keeps its
+ * place and its fix, and takes this tag's fix when it has none.
+ */
+function mergeTag(state: ReviewState, fromId: string, into: TagDef): Change | null {
+  const from = state.tags.find((t) => t.id === fromId);
+  if (!from) return null;
+  const reviews: Record<string, Review | null> = {};
+  for (const [itemId, review] of Object.entries(state.reviews)) {
+    if (!review.tags.includes(from.id)) continue;
+    const tags = review.tags.includes(into.id)
+      ? review.tags.filter((id) => id !== from.id)
+      : review.tags.map((id) => (id === from.id ? into.id : id));
+    reviews[itemId] = normalize({ ...review, tags });
+  }
+  const merged: TagDef = into.fix === undefined && from.fix !== undefined ? { ...into, fix: from.fix } : into;
+  return {
+    label: `Merged “${from.name}” into “${into.name}”`,
+    tags: state.tags.filter((t) => t !== from).map((t) => (t === into ? merged : t)),
+    reviews,
+    // A queue filtered by this tag follows its items to the other one.
+    ...(state.view.tag === from.id ? { viewTag: into.id } : {}),
   };
 }
 

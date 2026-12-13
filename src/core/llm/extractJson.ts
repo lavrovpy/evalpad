@@ -4,14 +4,22 @@ import { LlmError } from "../../contracts/llm";
 
 const FENCE = /```[^\n`]*\n?([\s\S]*?)```/;
 
+/**
+ * Every caller expects an object, so an object wins over a list found first: prose or a fence
+ * can hold a bracketed list ("Items [1, 2]: {...}") that is valid JSON too. A list is returned
+ * only when the reply holds no object outside one, and nothing inside a parsed list (an object
+ * in it, or braces in one of its strings) is taken as the reply.
+ */
 export function extractJson(text: string): unknown {
   const whole = tryParse(text);
   if (whole.ok) return whole.value;
 
+  let list: unknown;
   const fenced = FENCE.exec(text)?.[1];
   if (fenced !== undefined) {
     const inFence = tryParse(fenced);
-    if (inFence.ok) return inFence.value;
+    if (inFence.ok && isObject(inFence.value)) return inFence.value;
+    if (inFence.ok && Array.isArray(inFence.value)) list = inFence.value;
   }
 
   for (let start = 0; start < text.length; start++) {
@@ -20,10 +28,18 @@ export function extractJson(text: string): unknown {
     const end = balancedEnd(text, start);
     if (end === -1) continue;
     const found = tryParse(text.slice(start, end + 1));
-    if (found.ok) return found.value;
+    if (!found.ok) continue;
+    if (isObject(found.value)) return found.value;
+    list ??= found.value;
+    start = end;
   }
+  if (list !== undefined) return list;
 
   throw new LlmError("bad-output", "The model's reply did not contain JSON.");
+}
+
+function isObject(value: unknown): boolean {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function tryParse(text: string): { ok: true; value: unknown } | { ok: false } {

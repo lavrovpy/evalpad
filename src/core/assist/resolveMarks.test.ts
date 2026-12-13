@@ -134,7 +134,7 @@ describe("resolveMarks", () => {
     expect(why(asRegex.refusals)).toEqual([[0, "prompt", "anchor-not-found"]]);
   });
 
-  it("ends the span where the last occurrence of endsWith ends, dropping trailing chrome", () => {
+  it("ends the span where endsWith ends, dropping trailing chrome", () => {
     const input = [
       "You: Should I say done or finished?",
       "Bot: Either works. Use done in a checklist, finished in prose. Copy code Regenerate",
@@ -148,18 +148,52 @@ describe("resolveMarks", () => {
 
     expect(items[0]?.response).toBe("Either works. Use done in a checklist, finished in prose.");
 
+  });
+
+  it("starts a chat at the next accepted item when the item that opened it was refused", () => {
+    const input = "q1\na1\nq2 x x\na2\nq3\na3";
+    const { items } = resolve(input, [
+      { prompt: lines(1, 1), response: lines(2, 2), newChat: true },
+      { prompt: lines(3, 3, { startsWith: "x" }), response: lines(4, 4), newChat: true },
+      { prompt: lines(5, 5), response: lines(6, 6), newChat: false },
+    ]);
+    expect(items.map((i) => [i.prompt, i.newChat])).toEqual([
+      ["q1", true],
+      ["q3", true],
+    ]);
+
+    // A refused exchange that continued a chat does not split it.
+    const continuing = resolve(input, [
+      { prompt: lines(1, 1), response: lines(2, 2), newChat: true },
+      { prompt: lines(3, 3, { startsWith: "x" }), response: lines(4, 4) },
+      { prompt: lines(5, 5), response: lines(6, 6) },
+    ]);
+    expect(continuing.items.map((i) => i.newChat)).toEqual([true, false]);
+  });
+
+  it("refuses an anchor that occurs twice on its line instead of guessing which one is meant", () => {
     const twice = resolve("ask: a or b\nans: a then b, a or b. Like", [
       { prompt: lines(1, 1, { startsWith: "a or" }), response: lines(2, 2, { startsWith: "a then", endsWith: "b" }) },
     ]);
-    expect(twice.items[0]?.response).toBe("a then b, a or b");
+    expect(why(twice.refusals)).toEqual([[0, "response", "anchor-ambiguous"]]);
+
+    // One line with both turns: "hi" would otherwise end the prompt at the assistant's "hi".
+    const oneLine = resolve("User: hi Assistant: hi\nUser: next", [
+      { prompt: lines(1, 1, { startsWith: "hi", endsWith: "hi" }), response: lines(1, 1, { startsWith: "Assistant" }) },
+    ]);
+    expect(why(oneLine.refusals)).toEqual([[0, "prompt", "anchor-ambiguous"]]);
   });
 
-  it("starts the span at the first occurrence of startsWith", () => {
-    const { items } = resolve("me: well, well, well\nai: indeed", [
+  it("refuses an opening anchor that occurs twice, overlapping matches included", () => {
+    const { refusals } = resolve("me: well, well, well\nai: indeed", [
       { prompt: lines(1, 1, { startsWith: "well" }), response: lines(2, 2, { startsWith: "indeed" }) },
     ]);
+    expect(why(refusals)).toEqual([[0, "prompt", "anchor-ambiguous"]]);
 
-    expect(items[0]?.prompt).toBe("well, well, well");
+    const overlapping = resolve("me: hahaha\nai: ok", [
+      { prompt: lines(1, 1, { startsWith: "haha" }), response: lines(2, 2) },
+    ]);
+    expect(why(overlapping.refusals)).toEqual([[0, "prompt", "anchor-ambiguous"]]);
   });
 
   it("reads CRLF input: no line ends in a carriage return, and inner ones are kept", () => {

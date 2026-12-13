@@ -245,13 +245,26 @@ function parse(text: string): ParseResult {
 
   const items: ItemDraft[] = [];
   const turns = new Map<string, number>();
+  // A prompt with no written answer before the next prompt is part of what the next answer
+  // replies to: its words and its tool calls go into that item instead of being dropped.
+  const unanswered = new Map<string, { prompt: string; tools: ToolEvent[] }>();
   let skipped = 0;
-  for (const { prompt, conversationId, timestamp, model, responseParts, tools, command } of prompts) {
+  for (const open of prompts) {
+    const { conversationId, timestamp, model, responseParts, command } = open;
     const response = responseParts.join("\n\n").trim();
+    const before = command === true ? undefined : unanswered.get(conversationId);
+    if (command === true && unanswered.has(conversationId)) {
+      // A slash command is not a continuation of the words before it.
+      skipped += 1;
+      unanswered.delete(conversationId);
+    }
+    const prompt = before ? `${before.prompt}\n\n${open.prompt}` : open.prompt;
+    const tools = before ? [...before.tools, ...open.tools] : open.tools;
     if (response === "") {
-      if (command !== true) skipped += 1;
+      if (command !== true) unanswered.set(conversationId, { prompt, tools });
       continue;
     }
+    unanswered.delete(conversationId);
     const turn = turns.get(conversationId) ?? 0;
     turns.set(conversationId, turn + 1);
     items.push({
@@ -264,6 +277,8 @@ function parse(text: string): ParseResult {
       ...(model !== undefined ? { model } : {}),
     });
   }
+
+  skipped += unanswered.size;
 
   const warnings: ParseWarning[] = [];
   if (badLines > 0) warnings.push(unreadableRecordWarning(badLines));

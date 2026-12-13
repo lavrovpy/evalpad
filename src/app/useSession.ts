@@ -14,11 +14,32 @@ import { createSessionSaver, type SessionSaver } from "./sessionSaver";
 
 export type SessionStatus = "loading" | "ready" | "missing" | "error";
 
+/**
+ * The session after one review action; the same object when the action changed nothing.
+ * Moving through the queue keeps the stored version (meta.updatedAt): the version is what
+ * tells another tab its labels are out of date, and moving changes no label.
+ */
+export function applyAction(current: Session, action: ReviewAction, at: string): Session {
+  const state = reduce(current.state, action);
+  if (state === current.state) return current;
+  // A ranking from the browser's own signals can be computed again at any time; one a model
+  // made cost the visitor money, so it is saved as work another tab must not overwrite.
+  const keepsVersion =
+    action.type === "setCursor" ||
+    action.type === "setView" ||
+    (action.type === "setRanking" && action.ranking?.source !== "model");
+  if (keepsVersion) return { ...current, state };
+  return {
+    ...current,
+    state,
+    meta: { ...current.meta, updatedAt: at, counts: countReviews(current.corpus, state) },
+  };
+}
+
 export interface SessionHandle {
   status: SessionStatus;
   session: Session | null;
   dispatch(action: ReviewAction): void;
-  rename(name: string): void;
   /** Set when the last save failed, for example when the browser's storage is full. */
   saveError: string | null;
 }
@@ -45,6 +66,25 @@ function stashUnsaved(session: Session, versions: string[]): void {
     localStorage.setItem(unsavedKey(session.meta.id), JSON.stringify(stash));
   } catch {
     /* storage full or blocked: the store's own write is the only attempt */
+  }
+}
+
+/**
+ * Removes a session's stash once the store holds what it would restore. All tabs share the
+ * key, so a stash of another version, perhaps another tab's whose own write may never land,
+ * is left alone.
+ */
+function discardSavedStash(saved: Pick<Session, "meta" | "state">): void {
+  try {
+    const key = unsavedKey(saved.meta.id);
+    const raw = localStorage.getItem(key);
+    if (raw === null) return;
+    const stash = JSON.parse(raw) as Stash;
+    // Any label gives a new version, so a stash of the same version holds no label the store
+    // lacks; at most a cursor or view.
+    if (stash.meta.updatedAt === saved.meta.updatedAt) localStorage.removeItem(key);
+  } catch {
+    /* storage blocked or the stash unreadable: the next load decides */
   }
 }
 
@@ -99,7 +139,10 @@ export function useSession(store: SessionStore, sessionId: string): SessionHandl
     writer
       .save(current)
       .then(
-        () => setSaveError(null),
+        () => {
+          setSaveError(null);
+          if (!dirty.current && saving.current === 1) discardSavedStash(current);
+        },
         (error: unknown) => {
           // After another tab's change, a retry would fail the same way.
           if (!writer.conflicted) dirty.current = true;
@@ -172,26 +215,11 @@ export function useSession(store: SessionStore, sessionId: string): SessionHandl
     (action: ReviewAction) => {
       const current = latest.current;
       if (!current) return;
-      const state = reduce(current.state, action);
-      if (state === current.state) return;
-      commit({
-        ...current,
-        state,
-        meta: { ...current.meta, updatedAt: now(), counts: countReviews(current.corpus, state) },
-      });
+      const next = applyAction(current, action, now());
+      if (next !== current) commit(next);
     },
     [commit],
   );
 
-  const rename = useCallback(
-    (name: string) => {
-      const current = latest.current;
-      const trimmed = name.trim();
-      if (!current || trimmed === "" || trimmed === current.meta.name) return;
-      commit({ ...current, meta: { ...current.meta, name: trimmed, updatedAt: now() } });
-    },
-    [commit],
-  );
-
-  return { status, session, dispatch, rename, saveError };
+  return { status, session, dispatch, saveError };
 }

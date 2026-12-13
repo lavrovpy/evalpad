@@ -96,6 +96,8 @@ export interface SpanMark {
 export interface MarkedItem {
   prompt: SpanMark;
   response: SpanMark;
+  /** True when the model says this exchange starts another chat; absent or false, it continues one. */
+  newChat?: boolean;
 }
 
 export type MarkRefusalReason =
@@ -103,6 +105,8 @@ export type MarkRefusalReason =
   | "bad-lines"
   /** `startsWith` or `endsWith` is not in the input where the mark says: the model changed the text. */
   | "anchor-not-found"
+  /** The anchor occurs more than once where it is searched, so the app cannot tell which one is meant. */
+  | "anchor-ambiguous"
   /** The span is empty or only whitespace. */
   | "empty"
   /** The response does not come after its prompt, or the item overlaps the one before it. */
@@ -120,6 +124,7 @@ export interface MarkRefusal {
 export interface ResolvedItem {
   prompt: string;
   response: string;
+  newChat: boolean;
   /** Offsets into the input: `input.slice(start, end)` is the text, exactly. */
   promptSpan: { start: number; end: number };
   responseSpan: { start: number; end: number };

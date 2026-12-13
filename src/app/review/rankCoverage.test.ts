@@ -75,8 +75,8 @@ describe("a retry of the missing items", () => {
     const { missing } = modelCoverage(corpus, rankingOf(corpus, [5, 33]), 300);
     const { client, requests } = fakeClient();
 
-    const retry = retryCorpus(corpus, missing);
-    await rankWithModel(retry.corpus, client, { now: NOW, limit: retry.limit });
+    const retry = retryCorpus(corpus, missing, 300);
+    await rankWithModel(retry.corpus, client, { now: NOW, limit: retry.limit, nextAllowed: retry.nextAllowed });
 
     const sent = requests.map((request) => request.user).join("\n");
     expect([...sent.matchAll(/^### Item (\d+)$/gm)].map((m) => Number(m[1]))).toEqual([5, 33]);
@@ -84,11 +84,25 @@ describe("a retry of the missing items", () => {
     expect(sent).toContain("Response:\nresponse 5\nThe user's next message:\nprompt 6");
   });
 
+  it("sends no next message from past the range a first pass ranks", async () => {
+    const corpus = makeCorpus(12);
+    // Item 7 is turn 2 of its conversation, and item 8, its next turn, is past the range of 7.
+    const { missing } = modelCoverage(corpus, rankingOf(corpus, [7]), 7);
+    const { client, requests } = fakeClient();
+
+    const retry = retryCorpus(corpus, missing, 7);
+    await rankWithModel(retry.corpus, client, { now: NOW, limit: retry.limit, nextAllowed: retry.nextAllowed });
+
+    const sent = requests.map((request) => request.user).join("\n");
+    expect(sent).toContain("response 7");
+    expect(sent).not.toContain("prompt 8");
+  });
+
   it("fills the gaps of the first ranking and keeps every entry it had", async () => {
     const corpus = makeCorpus(40);
     const first = rankingOf(corpus, [5, 33]);
     const { client } = fakeClient();
-    const retry = retryCorpus(corpus, modelCoverage(corpus, first, 300).missing);
+    const retry = retryCorpus(corpus, modelCoverage(corpus, first, 300).missing, 300);
 
     const merged = mergeRanking(first, await rankWithModel(retry.corpus, client, { now: NOW, limit: retry.limit }));
 

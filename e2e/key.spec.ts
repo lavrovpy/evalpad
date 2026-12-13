@@ -339,7 +339,7 @@ test("model-written instructions keep only what checks out", async ({ page }) =>
   await expect(preview).toContainText(`\`${JSON.stringify(exact)}\``);
   await expect(preview).not.toContainText(reworded);
   await expect(
-    page.getByText("Removed because they did not match the review: 1 citation, 1 instruction and 1 forbidden string."),
+    page.getByText("Removed because they did not pass the check: 1 citation, 1 instruction and 1 forbidden string."),
   ).toBeVisible();
 
   // The model was sent the two bad items with their tag.
@@ -353,7 +353,7 @@ test("model-written instructions keep only what checks out", async ({ page }) =>
   await page.getByRole("button", { name: "Copy for my agent" }).click();
   await expect.poll(() => copiedText(page)).toBe(await previewText(page));
   expect(await copiedText(page)).toContain(
-    `These instructions were written by ${MODEL} from the labeled evidence, and the app checked every citation.`,
+    `These instructions were written by ${MODEL} from the labeled evidence. The app checked every citation and every forbidden string; the wording of each instruction and eval case is the model's, and the app did not check it.`,
   );
 });
 

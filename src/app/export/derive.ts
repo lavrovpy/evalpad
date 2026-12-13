@@ -5,7 +5,7 @@
 import type { EvalCase, Evidence, Instruction, ModelInstructions } from "../../contracts/export";
 import type { DraftCheck } from "../../contracts/llm";
 import type { Session } from "../../contracts/session";
-import { recheckInstructions, withEarlierTurns } from "../../core/export/modelInstructions";
+import { recheckInstructions, savedCasesForExport } from "../../core/export/modelInstructions";
 import { templateEvalCases, templateInstructions } from "../../core/export/template";
 
 export interface FailureRow {
@@ -82,11 +82,13 @@ export interface SourceChoice {
 export function pickSource(input: {
   model: ModelInstructions | undefined;
   currentHash: string;
+  /** The current evidence hashed by the rule the model's instructions were saved with. */
+  modelRuleHash?: string;
   choice: SourceChoice | null;
 }): { source: InstructionSource; stale: boolean } {
   const { model, currentHash, choice } = input;
   if (!model) return { source: "reviewer", stale: false };
-  const stale = model.evidenceHash !== currentHash;
+  const stale = model.evidenceHash !== (input.modelRuleHash ?? currentHash);
   if (choice && choice.atHash === currentHash) return { source: choice.source, stale };
   return { source: stale ? "reviewer" : "model", stale };
 }
@@ -112,7 +114,7 @@ export function exportContent(input: {
   if (!stale) {
     return {
       instructions: model.instructions,
-      evalCases: withEarlierTurns(model.evalCases, evidence),
+      evalCases: savedCasesForExport(model.evalCases, evidence),
       written: { model: model.model, check: model.check },
     };
   }

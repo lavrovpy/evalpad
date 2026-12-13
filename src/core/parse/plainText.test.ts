@@ -176,10 +176,10 @@ describe("plainTextParser.parse skips and failures", () => {
     expect(result.warnings[0]?.message).toMatch(/\.$/);
   });
 
-  it("counts a prompt followed directly by another prompt", () => {
+  it("keeps a prompt followed directly by another prompt as part of the next one, and counts a last prompt with no answer", () => {
     const result = plainTextParser.parse("User: one\nUser: two\nAssistant: reply\nUser: three");
-    expect(result.items.map((i) => i.prompt)).toEqual(["two"]);
-    expect(result.warnings[0]).toMatchObject({ code: "prompt-without-response", count: 2 });
+    expect(result.items.map((i) => i.prompt)).toEqual(["one\n\ntwo"]);
+    expect(result.warnings[0]).toMatchObject({ code: "prompt-without-response", count: 1 });
   });
 
   it("returns no items and no warning when no prompt is followed by a response", () => {

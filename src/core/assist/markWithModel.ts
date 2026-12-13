@@ -13,6 +13,7 @@ import {
   type SpanMark,
 } from "../../contracts/llm";
 import { indexLines, type LineIndex, resolveMarks } from "./resolveMarks";
+import { headOf, tailOf } from "../text";
 
 const WINDOW_LINES = 400;
 const MAX_WINDOW_LINES = 3200;
@@ -32,9 +33,11 @@ The text is shown as a listing. Each line starts with its line number, a bar and
 For the prompt and the response of each item:
 - start_line and end_line: the first and the last line it is on, by the numbers in the listing. The range covers those lines whole unless an anchor narrows it.
 - starts_with: only when it begins after other text on its first line, such as a speaker label or a timestamp ("User: Is it…", "[09:14] Can you…"). Give its first few words, enough to be unique on that line. Otherwise "".
-- ends_with: only when other text follows it on its last line, such as "Copy code" or a timestamp. Give its last few words. Otherwise "".
+- ends_with: only when other text follows it on its last line, such as "Copy code" or a timestamp. Give its last few words, enough to be unique on that line. Otherwise "".
 
-The app compares anchors with the line character for character. Copy them exactly as the listing shows them: keep typos, capitals, punctuation, quote marks, spacing and emoji as they are, and never correct, straighten, translate or paraphrase them. Take them only from text you can see: a very long line is shown shortened, with a marker such as ⟪+1200 chars⟫ in place of its hidden middle, and an anchor must not include the marker or text from the hidden part. An anchor that does not match exactly drops the item.
+For each item, new_chat: true only when the text shows that the exchange starts another conversation, such as a new chat title, a separator between chats, a new session, or a row or record unrelated to the one before it. Otherwise false: the exchange continues the conversation before it, including one that began before the first line of the listing.
+
+The app compares anchors with the line character for character. Copy them exactly as the listing shows them: keep typos, capitals, punctuation, quote marks, spacing and emoji as they are, and never correct, straighten, translate or paraphrase them. Take them only from text you can see: a very long line is shown shortened, with a marker such as ⟪+1200 chars⟫ in place of its hidden middle, and an anchor must not include the marker or text from the hidden part. An anchor that does not match exactly, or that occurs twice where it is searched, drops the item.
 
 Rules:
 - Keep speaker labels, names, timestamps, separators and interface text ("Copy code", "Edit", "Regenerate", "Share", "Thinking…", "2 / 2", rating buttons) out of the ranges: start and end each range on the user's or the assistant's own words, and use an anchor when such text shares a line with them. Interface text between two paragraphs of one turn stays inside that turn's range.
@@ -64,8 +67,8 @@ const SCHEMA: JsonSchema = {
       type: "array",
       items: {
         type: "object",
-        properties: { prompt: SPAN_SCHEMA, response: SPAN_SCHEMA },
-        required: ["prompt", "response"],
+        properties: { new_chat: { type: "boolean" }, prompt: SPAN_SCHEMA, response: SPAN_SCHEMA },
+        required: ["new_chat", "prompt", "response"],
         additionalProperties: false,
       },
     },
@@ -79,24 +82,20 @@ const SCHEMA: JsonSchema = {
 const lineText = (input: string, index: LineIndex, line: number) =>
   input.slice(index.starts[line - 1], index.ends[line - 1]);
 
-const isHighSurrogate = (code: number) => code >= 0xd800 && code <= 0xdbff;
-const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff;
-
 function shortened(line: string): string {
   if (line.length <= LONG_LINE) return line;
-  // A cut never splits a surrogate pair: half an emoji is not valid text, and a provider may
-  // refuse a request that carries one.
-  const head = isHighSurrogate(line.charCodeAt(HEAD - 1)) ? HEAD - 1 : HEAD;
-  let tail = line.length - TAIL;
-  if (isLowSurrogate(line.charCodeAt(tail))) tail += 1;
-  return `${line.slice(0, head)} ⟪+${tail - head} chars⟫ ${line.slice(tail)}`;
+  const head = headOf(line, HEAD);
+  const tail = tailOf(line, TAIL);
+  return `${head} ⟪+${line.length - head.length - tail.length} chars⟫ ${tail}`;
 }
 
 function listing(input: string, index: LineIndex, first: number, last: number, total: number): string {
+  const before =
+    first > 1 ? ` The text began before line ${first}, so the first exchange here may continue a conversation from there.` : "";
   const header =
     last < total
-      ? `Lines ${first} to ${last} of ${total}. The text continues after line ${last}, so the last exchange here may be cut off.`
-      : `Lines ${first} to ${last} of ${total}. The text ends here.`;
+      ? `Lines ${first} to ${last} of ${total}.${before} The text continues after line ${last}, so the last exchange here may be cut off.`
+      : `Lines ${first} to ${last} of ${total}.${before} The text ends here.`;
   const lines = [header, ""];
   for (let n = first; n <= last; n++) lines.push(`${n}| ${shortened(lineText(input, index, n))}`);
   return lines.join("\n");
@@ -137,7 +136,10 @@ function toMarks(value: unknown): MarkedItem[] {
   if (!isRecord(value) || !Array.isArray(value["items"])) throw badOutput();
   return value["items"].map((item: unknown) => {
     if (!isRecord(item)) throw badOutput();
-    return { prompt: toSpan(item["prompt"]), response: toSpan(item["response"]) };
+    // A provider that does not enforce the schema may leave the field out: the exchange then
+    // continues the chat, as every marked exchange did before the field existed.
+    const newChat = item["new_chat"] === true;
+    return { prompt: toSpan(item["prompt"]), response: toSpan(item["response"]), newChat };
   });
 }
 
@@ -231,7 +233,7 @@ function warningsFor(
     warnings.push({
       code: "refused-mark",
       count: refused,
-      message: `The model's marks did not match your text for ${refused} ${plural(refused, "item, so it was", "items, so they were")} left out.`,
+      message: `The model's marks did not match your text, or matched it in more than one place, for ${refused} ${plural(refused, "item, so it was", "items, so they were")} left out.`,
     });
   }
   if (long > 0) {
@@ -275,6 +277,7 @@ export async function markWithModel(
   let stoppedAt: number | undefined;
   let start = 1;
   let size = WINDOW_LINES;
+  let carriesNewChat = false;
 
   while (start <= total) {
     if (calls === MAX_CALLS) {
@@ -297,8 +300,14 @@ export async function markWithModel(
       lines: { first: start, last: end },
       after: accepted.at(-1)?.responseSpan.end ?? 0,
       firstIndex: marksSeen,
+      // Lines skipped as a gap may hold the start of another chat, and an item left for this
+      // window to read again keeps the boundary found for it: the lines above it that showed
+      // the boundary are no longer in view.
+      startsChat: carriesNewChat || gaps.at(-1)?.[1] === start - 1,
     });
     const step = nextStep(input, index, { start, end, size, total }, resolved.items);
+    // Read again in a larger window from the same line, the boundary stays as it was.
+    if (step.next !== start) carriesNewChat = resolved.items[step.keep.length]?.newChat === true;
 
     // A refused mark inside the part the next window reads again would be counted twice.
     const isReadAgain = (refusal: MarkRefusal) => {
@@ -322,16 +331,27 @@ export async function markWithModel(
     opts.onProgress?.({ line: end, lines: total });
   }
 
-  const items: ItemDraft[] = accepted.map((item, turn) => ({
-    prompt: item.prompt,
-    response: item.response,
-    conversationId: CONVERSATION_ID,
-    turn,
-  }));
+  // An item is a turn of a chat only when the model says it continues the one before it.
+  const conversations: { id: string }[] = [];
+  let turn = 0;
+  const items: ItemDraft[] = accepted.map((item, i) => {
+    if (i === 0 || item.newChat) {
+      conversations.push({ id: `${CONVERSATION_ID}-${conversations.length + 1}` });
+      turn = 0;
+    } else {
+      turn += 1;
+    }
+    return {
+      prompt: item.prompt,
+      response: item.response,
+      conversationId: conversations.at(-1)?.id ?? CONVERSATION_ID,
+      turn,
+    };
+  });
   return {
     result: {
       format: "model-marked",
-      conversations: [{ id: CONVERSATION_ID }],
+      conversations,
       items,
       warnings: warningsFor(refusals.length, long, gaps, stoppedAt, total),
     },

@@ -115,7 +115,7 @@ describe("the built-in sample, end to end without a key", () => {
       evidence,
       instructions,
       evalCases,
-      options: { includeEvalCases: true, clipAt: 700, exportedAt: NOW },
+      options: { includeEvalCases: true, clipAt: 700 },
     });
 
     expect(instructions).toHaveLength(4);

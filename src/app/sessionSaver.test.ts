@@ -4,6 +4,7 @@ import type { Session } from "../contracts/session";
 import { initialReviewState } from "../core/review/initialState";
 import { createMemoryStore } from "../core/storage/memoryStore";
 import { CHANGED_ELSEWHERE, createSessionSaver } from "./sessionSaver";
+import { applyAction } from "./useSession";
 
 // Invented: a review of the chat assistant of Quillmere Ferries, which does not exist.
 const LOADED_AT = "2026-12-01T09:00:00.000Z";
@@ -94,5 +95,26 @@ describe("createSessionSaver", () => {
     );
 
     expect((await store.load("ferry"))?.state.reviews.i1?.verdict).toBe("bad");
+  });
+});
+
+describe("two tabs, one moving through the queue and one labelling", () => {
+  it("lets the labelling tab save after the other only moved its cursor and searched", async () => {
+    const store = createMemoryStore();
+    await store.create(ferrySession());
+    const mover = createSessionSaver(store, LOADED_AT);
+    const labeller = createSessionSaver(store, LOADED_AT);
+
+    let moved = applyAction(ferrySession(), { type: "setCursor", itemId: "i1" }, "2026-12-01T09:01:00.000Z");
+    moved = applyAction(moved, { type: "setView", view: { search: "sunday" } }, "2026-12-01T09:01:01.000Z");
+    expect(moved.meta.updatedAt).toBe(LOADED_AT);
+    await mover.save(moved);
+
+    const labelled = applyAction(
+      ferrySession(),
+      { type: "verdict", itemId: "i1", verdict: "bad", at: "2026-12-01T09:02:00.000Z" },
+      "2026-12-01T09:02:00.000Z",
+    );
+    await expect(labeller.save(labelled)).resolves.toBeUndefined();
   });
 });
