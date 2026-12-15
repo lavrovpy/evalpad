@@ -229,6 +229,113 @@ svg.verdict-glyph[data-verdict="bad"] {
   background: var(--mark-hot);
 }
 
+/* --- Formatted view: Markdown read in place ------------------------
+   Markers are hidden, never removed, so selection.ts still maps a selection to the verbatim
+   text (core/review/markdownView.ts). Generated content (bullets, brackets) is never selected. */
+
+.line-text .md-marker {
+  display: none;
+}
+
+.line-text .md-strong {
+  font-weight: 600;
+}
+
+.line-text .md-em {
+  font-style: italic;
+}
+
+.line-text .md-code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.875em;
+  background: var(--muted);
+  border-radius: 3px;
+  padding: 0 0.2em;
+}
+
+.line-text .md-link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.line-text .md-url {
+  color: var(--muted-foreground);
+  font-size: 0.875em;
+}
+
+.line-text .md-url::before {
+  content: " (";
+}
+
+.line-text .md-url::after {
+  content: ")";
+}
+
+.line-text.md-heading {
+  font-weight: 600;
+  line-height: 1.35;
+  margin-top: 0.35em;
+}
+
+.line-text.md-h1 {
+  font-size: 1.25rem;
+}
+
+.line-text.md-h2 {
+  font-size: 1.125rem;
+}
+
+.line-text.md-bullet {
+  position: relative;
+  padding-left: calc(1.25em * (var(--md-indent, 0) + 1));
+}
+
+.line-text.md-bullet::before {
+  content: "•";
+  position: absolute;
+  left: calc(1.25em * var(--md-indent, 0) + 0.3em);
+  color: var(--muted-foreground);
+}
+
+.line-text.md-numbered {
+  padding-left: calc(1.25em * var(--md-indent, 0));
+}
+
+.line-text.md-quote {
+  border-left: 3px solid var(--border);
+  padding-left: 0.75em;
+  color: var(--muted-foreground);
+}
+
+/* Its only text is hidden, so the line keeps a text line's height and draws the rule. */
+.line-text.md-rule {
+  position: relative;
+  min-height: 1.6em;
+}
+
+.line-text.md-rule::after {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  border-top: 1px solid var(--border);
+}
+
+.line-text.md-fence,
+.line-text.md-code,
+.line-text.md-table {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.875rem;
+}
+
+.line-text.md-fence {
+  color: var(--muted-foreground);
+}
+
+.line-text.md-code {
+  background: var(--muted);
+  padding: 0 0.5em;
+}
+
 /* --- Comments ------------------------------------------------------ */
 
 .comment-card[data-flash="true"] {

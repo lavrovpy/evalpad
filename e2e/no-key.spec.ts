@@ -326,6 +326,8 @@ test.describe("formats", () => {
 
     await page.getByRole("button", { name: "Start review" }).click();
     await expect(openItemHeading(page)).toHaveText("#1");
+    // The source view, where the backticks the parser kept are shown.
+    await page.getByRole("button", { name: "source", exact: true }).click();
     expect(await page.getByRole("region", { name: "Response" }).innerText()).toBe(
       "Use `ls -lS`.\nThe biggest file comes first.",
     );
