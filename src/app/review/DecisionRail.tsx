@@ -31,7 +31,7 @@ interface DecisionRailProps {
   onVerdict(verdict: "good" | "bad" | null): void;
   onPark(parked: boolean): void;
   onToggleTag(tag: TagDef): void;
-  onCreateTag(name: string): void;
+  onCreateTag(name: string, apply: boolean): void;
   onRenameTag(tag: TagDef, name: string): void;
   onDeleteTag(tag: TagDef): void;
   onNote(note: string): void;

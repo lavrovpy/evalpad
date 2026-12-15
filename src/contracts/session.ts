@@ -14,6 +14,8 @@ export interface SessionMeta {
   /** The model that located the prompts and responses, for a model-marked session. */
   markedBy?: string;
   counts: ReviewCounts;
+  /** The failure tags' names in key order, so the next session can start with the same ones. */
+  tagNames?: string[];
   /** True for the built-in sample. */
   sample?: boolean;
 }

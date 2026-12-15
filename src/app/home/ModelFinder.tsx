@@ -31,11 +31,13 @@ export function ModelFinder({
   onFind(provider: ProviderConfig): void;
   onCancel(): void;
   onAddKey(): void;
-  onStart(mark: Extract<Marking, { status: "done" }>, name: string): Promise<void>;
+  onStart(mark: Extract<Marking, { status: "done" }>, name: string, tags: string[]): Promise<void>;
 }) {
   if (mark?.status === "running") return <MarkProgress mark={mark} onCancel={onCancel} />;
   if (mark?.status === "done") {
-    return <MarkResult mark={mark} defaultName={defaultName(mark)} onStart={(name) => onStart(mark, name)} />;
+    return (
+      <MarkResult mark={mark} defaultName={defaultName(mark)} onStart={(name, tags) => onStart(mark, name, tags)} />
+    );
   }
 
   return (
@@ -118,7 +120,7 @@ function MarkResult({
 }: {
   mark: Extract<Marking, { status: "done" }>;
   defaultName: string;
-  onStart(name: string): Promise<void>;
+  onStart(name: string, tags: string[]): Promise<void>;
 }) {
   const found = mark.result.items.length;
   const refused = mark.refusals.length;

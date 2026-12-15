@@ -560,7 +560,9 @@ export function ReviewScreen() {
               onVerdict={(verdict) => perform({ type: "verdict", itemId: item.id, verdict, at: now() })}
               onPark={(parked) => perform({ type: "park", itemId: item.id, parked, at: now() })}
               onToggleTag={toggleTag}
-              onCreateTag={(name) => perform({ type: "createTag", tagId: newId(), name, itemId: item.id, at: now() })}
+              onCreateTag={(name, apply) =>
+                perform({ type: "createTag", tagId: newId(), name, ...(apply ? { itemId: item.id } : {}), at: now() })
+              }
               onRenameTag={renameTag}
               onDeleteTag={deleteTag}
               onNote={(note) => dispatch({ type: "setNote", itemId: item.id, note, at: now() })}

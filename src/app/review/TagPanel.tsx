@@ -1,5 +1,5 @@
 // Failure tags in the reviewer's own words: apply with a click or keys 1-9, create by
-// typing, and rename or delete in a light edit mode. The edit controls stay out of the
+// typing, and rename, delete or add without applying in a light edit mode. The edit controls stay out of the
 // normal view so each chip is the only button that carries its tag's name.
 
 import { Trash2 } from "lucide-react";
@@ -22,7 +22,8 @@ interface TagPanelProps {
   counts: Record<string, number>;
   newTagRef: Ref<HTMLInputElement>;
   onToggle(tag: TagDef): void;
-  onCreate(name: string): void;
+  /** `apply`: also tag the open item, which marks it bad. */
+  onCreate(name: string, apply: boolean): void;
   /** Renaming to another tag's name merges the two. */
   onRename(tag: TagDef, name: string): void;
   onDelete(tag: TagDef): void;
@@ -39,10 +40,11 @@ export function TagPanel({ tags, applied, counts, newTagRef, onToggle, onCreate,
     event.preventDefault();
     const name = draft.trim();
     if (name === "") return;
-    onCreate(name);
+    onCreate(name, !editing);
     setDraft("");
-    // Back to the keyboard flow: the next key is a decision, not a letter of a tag.
-    event.currentTarget.blur();
+    // Back to the keyboard flow: the next key is a decision, not a letter of a tag. While
+    // editing, the next key is more likely the next tag's name.
+    if (!editing) event.currentTarget.blur();
   };
 
   return (
@@ -117,7 +119,9 @@ export function TagPanel({ tags, applied, counts, newTagRef, onToggle, onCreate,
           ) : null}
         </InputGroup>
         <FieldDescription className="text-xs">
-          Name the failure in your own words, the way you would say it to a colleague. Tagging marks the item bad.
+          {editing
+            ? "Adds the tag to the list without applying it."
+            : "Name the failure in your own words, the way you would say it to a colleague. Tagging marks the item bad."}
         </FieldDescription>
       </Field>
     </section>

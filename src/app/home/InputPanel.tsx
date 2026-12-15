@@ -117,8 +117,15 @@ export function InputPanel() {
     if (file) void readFile(file);
   };
 
-  const openSession = async (result: ParseResult, name: string, extra: { markedBy?: string; sample?: boolean }) => {
-    const session = createSession({ id: newId(), name, now: now(), result, ...extra });
+  const openSession = async (
+    result: ParseResult,
+    name: string,
+    extra: { markedBy?: string; sample?: boolean },
+    tagNames: string[] = [],
+  ) => {
+    const at = now();
+    const tags = tagNames.map((tagName) => ({ id: newId(), name: tagName, createdAt: at }));
+    const session = createSession({ id: newId(), name, now: at, result, tags, ...extra });
     await store.create(session);
     navigate({ screen: "review", sessionId: session.meta.id });
   };
@@ -250,7 +257,7 @@ export function InputPanel() {
               key={source.seq}
               items={outcome.result.items}
               defaultName={suggestName(outcome.result, source.fileName)}
-              onStart={(name) => openSession(outcome.result, name, {})}
+              onStart={(name, tags) => openSession(outcome.result, name, {}, tags)}
             />
           </div>
         ) : outcome ? (
@@ -263,7 +270,7 @@ export function InputPanel() {
             onFind={(chosen) => void startMarking(source.seq, source.text, chosen)}
             onCancel={cancelMarking}
             onAddKey={openSettings}
-            onStart={(done, name) => openSession(done.result, name, { markedBy: done.model })}
+            onStart={(done, name, tags) => openSession(done.result, name, { markedBy: done.model }, tags)}
           />
         ) : null}
       </Result>

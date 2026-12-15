@@ -1,15 +1,18 @@
 import { ArrowRight } from "lucide-react";
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 
 import type { ItemDraft, ParseWarning } from "../../contracts/items";
+import { parseTagList } from "../../core/session/create";
+import { useApp } from "../AppContext";
 import { clipPreview } from "./format";
 
-/** The first two items, the session name, and the button that creates the session. */
+/** The first two items, the session name, the failure tags, and the button that creates the session. */
 export function StartReview({
   items,
   defaultName,
@@ -18,19 +21,40 @@ export function StartReview({
   items: ItemDraft[];
   defaultName: string;
   /** Saves the session and opens it; rejects when the browser refuses to save. */
-  onStart(name: string): Promise<void>;
+  onStart(name: string, tags: string[]): Promise<void>;
 }) {
+  const { store } = useApp();
   const [name, setName] = useState(defaultName);
+  // Null until the reviewer types: until then the field shows the last session's tags.
+  const [tags, setTags] = useState<string | null>(null);
+  const [lastTags, setLastTags] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const nameId = useId();
+  const tagsId = useId();
+
+  useEffect(() => {
+    let live = true;
+    store
+      .list()
+      .then((metas) => {
+        const last = metas.find((meta) => (meta.tagNames?.length ?? 0) > 0);
+        if (live && last?.tagNames) setLastTags(last.tagNames.join("\n"));
+      })
+      .catch(() => {
+        /* no saved sessions to read: the field starts empty */
+      });
+    return () => {
+      live = false;
+    };
+  }, [store]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setSaving(true);
     setError(null);
     try {
-      await onStart(name.trim() || defaultName);
+      await onStart(name.trim() || defaultName, parseTagList(tags ?? lastTags));
     } catch (reason) {
       setError(
         `This browser did not save the session${reason instanceof Error && reason.message ? `: ${reason.message}` : "."}`,
@@ -58,6 +82,20 @@ export function StartReview({
               <ArrowRight data-icon="inline-end" aria-hidden />
             </Button>
           </div>
+        </Field>
+        <Field className="mt-4">
+          <FieldLabel htmlFor={tagsId}>Failure tags</FieldLabel>
+          <Textarea
+            id={tagsId}
+            className="min-h-20 font-normal"
+            value={tags ?? lastTags}
+            placeholder={"wrong fact\ntoo long"}
+            onChange={(event) => setTags(event.target.value)}
+          />
+          <FieldDescription className="text-xs">
+            Optional, one per line. Keys 1 to 9 apply the first nine in this order, so reviewers who share a list
+            share their keys.{lastTags !== "" && tags === null ? " Filled in from your last session with tags." : ""}
+          </FieldDescription>
         </Field>
       </form>
       {error ? (
