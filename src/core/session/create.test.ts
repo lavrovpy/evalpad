@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ParseResult } from "../../contracts/items";
-import { createSession, suggestName } from "./create";
+import { createSession, parseTagList, suggestName } from "./create";
 
 const result: ParseResult = {
   format: "openai-messages",
@@ -81,5 +81,35 @@ describe("suggestName", () => {
     expect(suggestName(two)).toBe("Pasted history");
     expect(suggestName({ ...result, conversations: [{ id: "c1" }] })).toBe("Pasted history");
     expect(suggestName({ ...result, conversations: [] })).toBe("Pasted history");
+  });
+});
+
+describe("createSession with failure tags", () => {
+  const tags = [
+    { id: "t1", name: "wrong fact", createdAt: base.now },
+    { id: "t2", name: "too long", createdAt: base.now },
+  ];
+
+  it("starts the review with the tags in key order, applied to no item", () => {
+    const { state, meta } = createSession({ ...base, tags });
+    expect(state.tags).toEqual(tags);
+    expect(state.reviews).toEqual({});
+    expect(state.undo).toEqual([]);
+    expect(meta.tagNames).toEqual(["wrong fact", "too long"]);
+  });
+
+  it("leaves tagNames off a session that starts with none", () => {
+    expect(createSession({ ...base, tags: [] }).meta).not.toHaveProperty("tagNames");
+  });
+});
+
+describe("parseTagList", () => {
+  it.each([
+    ["wrong fact\ntoo long", ["wrong fact", "too long"]],
+    ["  wrong fact  \n\n\ttoo long\r\n", ["wrong fact", "too long"]],
+    ["Too long\ntoo long\nTOO LONG", ["Too long"]],
+    ["", []],
+  ])("reads %j as %j", (text, names) => {
+    expect(parseTagList(text)).toEqual(names);
   });
 });

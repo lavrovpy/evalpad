@@ -32,7 +32,12 @@ export function applyAction(current: Session, action: ReviewAction, at: string):
   return {
     ...current,
     state,
-    meta: { ...current.meta, updatedAt: at, counts: countReviews(current.corpus, state) },
+    meta: {
+      ...current.meta,
+      updatedAt: at,
+      counts: countReviews(current.corpus, state),
+      tagNames: state.tags.map((tag) => tag.name),
+    },
   };
 }
 
