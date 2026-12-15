@@ -1,13 +1,15 @@
-// A prompt or a response, verbatim, with the reviewer's comments on passages of it. The DOM
-// shape here is what selection.ts reads back into offsets: change one, change the other.
+// A prompt or a response, verbatim, with the reviewer's comments on passages of it; formatted,
+// its Markdown markers are hidden but stay in place. The DOM shape here is what selection.ts
+// reads back into offsets: change one, change the other.
 
-import { useEffect, useId, useMemo, useRef, useState, type Ref } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type Ref } from "react";
 
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 import type { Comment } from "../../contracts/review";
 import { anchorComments, segmentText } from "../../core/review/anchor";
+import { markdownView, withFormats, type BlockFormat, type InlineKind } from "../../core/review/markdownView";
 import { canForbid } from "./commentScope";
 import { CommentCard, Composer, type CommentDraft } from "./Comments";
 import type { Draft } from "./drafts";
@@ -26,6 +28,8 @@ interface FieldTextProps {
   /** The comment being written, when it is in this field. */
   composer: Draft | null;
   containerRef: Ref<HTMLDivElement>;
+  /** Read the text as Markdown: markers hidden, every character still in place. */
+  formatted?: boolean;
   onDraft(value: CommentDraft): void;
   onSave(): string | null;
   onCancel(): void;
@@ -34,7 +38,7 @@ interface FieldTextProps {
 }
 
 export function FieldText(props: FieldTextProps) {
-  const { field, label, text, comments, composer, containerRef } = props;
+  const { field, label, text, comments, composer, containerRef, formatted = false } = props;
   const baseId = useId();
   const [hot, setHot] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
@@ -48,6 +52,7 @@ export function FieldText(props: FieldTextProps) {
   );
 
   const lines = useMemo(() => splitLines(text), [text]);
+  const view = useMemo(() => (formatted ? markdownView(text) : null), [formatted, text]);
   const anchored = useMemo(() => anchorComments(comments, text), [comments, text]);
 
   const pendingStart = composer?.mode === "new" ? composer.start : null;
@@ -57,8 +62,8 @@ export function FieldText(props: FieldTextProps) {
       pendingStart === null || pendingEnd === null
         ? anchored.live
         : [...anchored.live, pendingComment(field, text, pendingStart, pendingEnd)];
-    return linePieces(lines, segmentText(text, marked));
-  }, [anchored, field, text, lines, pendingStart, pendingEnd]);
+    return linePieces(lines, withFormats(segmentText(text, marked), view?.spans ?? []));
+  }, [anchored, field, text, lines, view, pendingStart, pendingEnd]);
 
   const cardsByLine = useMemo(() => {
     const byLine = new Map<number, Comment[]>();
@@ -121,45 +126,55 @@ export function FieldText(props: FieldTextProps) {
         field === "prompt" && "bg-muted",
       )}
     >
-      {lines.map((line, index) => (
-        <div key={index} data-line={index}>
-          <div data-line-text="" data-start={line.start} data-end={line.end} className="line-text">
-            {(pieces[index] ?? []).map((piece) => {
-              if (piece.commentIds.length === 0) {
+      {lines.map((line, index) => {
+        const block = view?.blocks[index];
+        return (
+          <div key={index} data-line={index}>
+            <div
+              data-line-text=""
+              data-start={line.start}
+              data-end={line.end}
+              className={cn("line-text", blockClass(block))}
+              style={block?.indent ? ({ "--md-indent": block.indent } as CSSProperties) : undefined}
+            >
+              {(pieces[index] ?? []).map((piece) => {
+                if (piece.commentIds.length === 0) {
+                  return (
+                    <span key={piece.start} data-start={piece.start} className={formatClass(piece.formats)}>
+                      {piece.text}
+                    </span>
+                  );
+                }
+                const isHot = piece.commentIds.some((id) => id === hot || id === editingId || id === PENDING_ID);
                 return (
-                  <span key={piece.start} data-start={piece.start}>
+                  <mark
+                    key={piece.start}
+                    data-start={piece.start}
+                    className={formatClass(piece.formats)}
+                    data-hot={isHot ? "true" : undefined}
+                    data-pending={piece.commentIds.includes(PENDING_ID) ? "true" : undefined}
+                    onClick={() => showCard(piece.commentIds)}
+                  >
                     {piece.text}
-                  </span>
+                  </mark>
                 );
-              }
-              const isHot = piece.commentIds.some((id) => id === hot || id === editingId || id === PENDING_ID);
-              return (
-                <mark
-                  key={piece.start}
-                  data-start={piece.start}
-                  data-hot={isHot ? "true" : undefined}
-                  data-pending={piece.commentIds.includes(PENDING_ID) ? "true" : undefined}
-                  onClick={() => showCard(piece.commentIds)}
-                >
-                  {piece.text}
-                </mark>
-              );
-            })}
+              })}
+            </div>
+            {composer?.mode === "new" && composerLine === index ? (
+              <Composer
+                key={`new-${composer.start}-${composer.end}`}
+                quote={text.slice(composer.start, composer.end)}
+                allowForbid={canForbid(field, composer.start, composer.end, text)}
+                value={composer}
+                onChange={props.onDraft}
+                onSave={props.onSave}
+                onCancel={props.onCancel}
+              />
+            ) : null}
+            {cardsByLine.get(index)?.map(renderComment)}
           </div>
-          {composer?.mode === "new" && composerLine === index ? (
-            <Composer
-              key={`new-${composer.start}-${composer.end}`}
-              quote={text.slice(composer.start, composer.end)}
-              allowForbid={canForbid(field, composer.start, composer.end, text)}
-              value={composer}
-              onChange={props.onDraft}
-              onSave={props.onSave}
-              onCancel={props.onCancel}
-            />
-          ) : null}
-          {cardsByLine.get(index)?.map(renderComment)}
-        </div>
-      ))}
+        );
+      })}
 
       {anchored.orphaned.length > 0 ? (
         <div data-orphans="" className="mt-4 border-t border-border pt-3">
@@ -173,6 +188,15 @@ export function FieldText(props: FieldTextProps) {
       ) : null}
     </Card>
   );
+}
+
+function blockClass(block: BlockFormat | undefined): string | undefined {
+  if (!block || block.kind === "text") return undefined;
+  return block.kind === "heading" ? `md-heading md-h${block.level ?? 1}` : `md-${block.kind}`;
+}
+
+function formatClass(formats: InlineKind[]): string | undefined {
+  return formats.length === 0 ? undefined : formats.map((kind) => `md-${kind}`).join(" ");
 }
 
 /** The line a passage ends on: the line of its last character. */

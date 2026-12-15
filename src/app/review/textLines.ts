@@ -32,9 +32,9 @@ export function splitLines(text: string): LineSpan[] {
 }
 
 /** The segments of the whole text cut at line breaks, one list per line. An empty line gets none. */
-export function linePieces(lines: LineSpan[], segments: Segment[]): Segment[][] {
+export function linePieces<S extends Segment>(lines: LineSpan[], segments: S[]): S[][] {
   return lines.map((line) => {
-    const pieces: Segment[] = [];
+    const pieces: S[] = [];
     for (const segment of segments) {
       if (segment.end <= line.start) continue;
       if (segment.start >= line.end) break;
@@ -42,10 +42,10 @@ export function linePieces(lines: LineSpan[], segments: Segment[]): Segment[][] 
       const end = Math.min(segment.end, line.end);
       if (start === end) continue;
       pieces.push({
+        ...segment,
         start,
         end,
         text: segment.text.slice(start - segment.start, end - segment.start),
-        commentIds: segment.commentIds,
       });
     }
     return pieces;

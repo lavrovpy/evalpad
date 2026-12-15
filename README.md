@@ -72,7 +72,7 @@ The logic lives in `src/core` as pure TypeScript with tests beside it: the parse
 
 - One reviewer, one browser. No accounts, no sharing, no sync.
 - It does not run evals or judges; it produces the cases and the instructions.
-- Responses are shown as plain text, not rendered Markdown, so that comment positions stay exact.
+- Markdown in a response is formatted in place, not fully rendered, so that comment positions stay exact: a table reads as aligned source, and prompts are shown verbatim.
 - The keyless ranking signals are English phrases.
 - Built for a desktop browser and its keyboard. The review screen has a single-column layout for a phone, tested in Chromium's emulation only.
 

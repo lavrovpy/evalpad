@@ -1,6 +1,7 @@
 import { useMemo, useState, type Ref } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Toggle } from "@/components/ui/toggle";
 
 import { TOOL_TEXT_MAX, type Conversation, type Item, type ToolEvent } from "../../contracts/items";
 import type { Comment } from "../../contracts/review";
@@ -9,6 +10,7 @@ import { Disclosure } from "./Disclosure";
 import type { Draft } from "./drafts";
 import { FieldText } from "./FieldText";
 import { clipText, formatDate } from "./format";
+import { useResponseView, type ResponseView } from "./responseView";
 import type { Field } from "./selection";
 
 const EARLIER_MAX = 600;
@@ -30,6 +32,7 @@ interface ItemViewProps {
 
 export function ItemView(props: ItemViewProps) {
   const { item, conversation, place, comments, composer } = props;
+  const [view, setView] = useResponseView();
   const date = formatDate(item.timestamp ?? conversation?.startedAt);
   const meta = [
     conversation?.title,
@@ -97,11 +100,27 @@ export function ItemView(props: ItemViewProps) {
       </div>
 
       <div className="mt-6">
-        <div className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">response</div>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <div className="text-xs font-medium tracking-wide text-muted-foreground uppercase">response</div>
+          <div role="group" aria-label="Show the response" className="flex gap-1">
+            {(["formatted", "source"] as ResponseView[]).map((option) => (
+              <Toggle
+                key={option}
+                size="sm"
+                className="h-6 px-2 text-xs"
+                pressed={view === option}
+                onPressedChange={() => setView(option)}
+              >
+                {option}
+              </Toggle>
+            ))}
+          </div>
+        </div>
         <FieldText
           {...fieldProps("response")}
           label="Response"
           text={item.response}
+          formatted={view === "formatted"}
           containerRef={props.responseRef}
         />
       </div>
