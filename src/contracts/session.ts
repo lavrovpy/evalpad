@@ -4,6 +4,7 @@
 
 import type { Conversation, Item, ParseWarning, SourceFormat } from "./items";
 import type { ReviewCounts, ReviewState } from "./review";
+import type { ScoringRound } from "./scoring";
 
 export interface SessionMeta {
   id: string;
@@ -26,6 +27,8 @@ export interface Corpus {
   /** By conversation id. */
   conversations: Record<string, Conversation>;
   warnings: ParseWarning[];
+  /** Set for a scoring round: the session is scored, not reviewed (contracts/scoring). */
+  scoring?: ScoringRound;
 }
 
 export interface Session {

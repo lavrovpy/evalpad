@@ -18,6 +18,7 @@ The useful eval cases for an LLM feature are already in its history: the answers
    - OpenAI-style `messages[]` as JSON or JSONL, including request and response envelopes and prompt/response pairs
    - CSV with prompt and response columns
    - plain text with speaker labels (`User:` / `Assistant:`, `You said:` / `ChatGPT said:`)
+   - an evalpad scoring round (`.json`, see [Score mode](#score-mode))
 
    Anything else can be read with your own API key: a model locates each prompt and response. It returns line ranges and short anchors, never text. The app cuts the text out of your paste itself and refuses any anchor it cannot find there word for word, or finds more than once on its line, so a model cannot rewrite what you review. A model can still put a boundary in the wrong place (a mark with no anchor covers its lines whole, and who said what is not checked), so read the preview before you start.
 2. **Review.** One item at a time: the prompt and the response as they were. `g` good, `b` bad, `s` not sure. Tag failures in your own words and reuse the tags with `1` to `9`. Select any passage and press `c` to say what is wrong there and what it should have said. Undo works across reloads; everything saves as you go.
@@ -29,6 +30,32 @@ The useful eval cases for an LLM feature are already in its history: the answers
 Open the repository that holds the prompt in Claude Code, Cursor or another coding agent, paste the export, and ask it to make the changes. The export tells the agent the rules: each instruction cites items, the evidence is verbatim, a bad response is evidence of a failure and never an expected output, and behaviour that no item supports stays as it is. Fill in "Where does this prompt live?" on the export screen so the agent starts in the right file.
 
 The proposed eval cases are written to be dropped into an eval suite: an intent for a judge, plus exact strings a good answer never contains. A case from the middle of a chat comes with the turns before its input, so it can be replayed: the Markdown points at them in the evidence and says when it quotes them clipped or only the last 3, and the JSON carries all of them in full in the case's `earlier` field. Examples of acceptable wording are marked as examples, because an LLM judge treats a list of accepted answers as complete.
+
+## Score mode
+
+Some questions are better answered one sentence at a time on a small scale than by picking the best of several. A tool that writes such a round (for example, sentences that test guesses about how you write) hands evalpad a JSON file, you score each sentence, and the tool reads the scores back. Paste or drop the round like any other input; it is recognised by its `kind`. "Try a scoring round" on the home screen opens a sample.
+
+A round:
+
+```json
+{"kind": "evalpad.scoring/v1", "round": "2026-12-20-r1",
+ "scale": {"min": 1, "max": 4, "labels": {"1": "not me", "2": "off", "3": "close", "4": "me"}},
+ "instructions": "Would you write this sentence, in this context?",
+ "items": [{"id": "s1", "text": "…", "context": "optional: the situation the sentence was written for"}]}
+```
+
+`scale` may be left out (1 to 4); its ends are whole numbers from 1 to 9, one digit key per score. An item may carry other fields, such as the guess it tests: evalpad drops them at import and never shows them, because a reviewer who sees the guess scores toward it.
+
+The screen shows one sentence at a time, large, with its context above it and the round's question beside it. Press `1` to `4` to score and move to the next sentence, `c` to comment on the sentence (or select a passage first), `z` to undo, `j` and `k` to move without scoring, and `e` for the export. Scores save as you go, like a review.
+
+The export gives the scores, by "Copy for my agent" or "Download JSON":
+
+```json
+{"kind": "evalpad.scores/v1", "round": "2026-12-20-r1", "scoredAt": "2026-12-20T08:00:00.000Z",
+ "scores": [{"id": "s1", "score": 3, "comment": "optional"}]}
+```
+
+An unscored sentence is left out, never written as `null`. A comment on the whole sentence is its words; a comment on a passage starts with the passage in quotes, and several comments are one per line.
 
 ## Privacy
 

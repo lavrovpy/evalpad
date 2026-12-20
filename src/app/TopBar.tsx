@@ -12,7 +12,7 @@ import { useTheme } from "./theme";
 interface TopBarProps {
   route: Route;
   /** The open session, when a session screen is showing. */
-  session?: { name: string; counts: ReviewCounts };
+  session?: { name: string; counts: ReviewCounts; scoring: boolean };
 }
 
 export function TopBar({ route, session }: TopBarProps) {
@@ -48,7 +48,8 @@ export function TopBar({ route, session }: TopBarProps) {
           </nav>
           {/* Below 900px the review screen's own bar carries the position instead. */}
           <span className="hidden text-xs text-muted-foreground tabular-nums min-[900px]:inline" data-testid="progress">
-            <span className="font-medium text-foreground">{session.counts.reviewed}</span> of {session.counts.total} reviewed
+            <span className="font-medium text-foreground">{session.counts.reviewed}</span> of {session.counts.total}{" "}
+            {session.scoring ? "scored" : "reviewed"}
             {session.counts.bad > 0 ? <> · {session.counts.bad} bad</> : null}
             {session.counts.parked > 0 ? <> · {session.counts.parked} not sure</> : null}
           </span>

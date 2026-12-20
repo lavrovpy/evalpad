@@ -97,6 +97,18 @@ function change(state: ReviewState, action: WorkAction): Change | null {
         : onItem(action.itemId, "Returned to the queue", { ...current, parked: undefined });
     }
 
+    case "score": {
+      const current = reviewOf(state, action.itemId);
+      if (action.score !== null && current.score === action.score) return null;
+      return action.score === null
+        ? onItem(action.itemId, "Cleared score", { ...current, score: undefined, reviewedAt: undefined })
+        : onItem(action.itemId, `Scored ${String(action.score)}`, {
+            ...current,
+            score: action.score,
+            reviewedAt: action.at,
+          });
+    }
+
     case "toggleTag": {
       const tag = state.tags.find((t) => t.id === action.tagId);
       if (!tag) return null;
@@ -369,9 +381,13 @@ function normalize(draft: Draft): Review | null {
   if (draft.verdict) review.verdict = draft.verdict;
   if (draft.reviewedAt !== undefined) review.reviewedAt = draft.reviewedAt;
   if (draft.parked) review.parked = true;
+  if (draft.score !== undefined) review.score = draft.score;
   if (draft.note !== undefined) review.note = draft.note;
   const empty =
-    !review.verdict && !review.parked && review.tags.length === 0 && review.note === undefined && review.comments.length === 0;
+    !review.verdict &&
+    !review.parked &&
+    review.score === undefined &&
+    review.tags.length === 0 && review.note === undefined && review.comments.length === 0;
   return empty ? null : review;
 }
 

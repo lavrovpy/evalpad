@@ -73,3 +73,28 @@ describe("commandFor", () => {
     expect(press(" ")).toBeNull();
   });
 });
+
+describe("commandFor in a scoring round", () => {
+  const score = (key: string, shift = false) =>
+    commandFor({ key, shiftKey: shift, metaKey: false, ctrlKey: false, altKey: false }, "score");
+
+  it("maps the digits to the score they name", () => {
+    expect(score("1")).toEqual({ type: "score", value: 1 });
+    expect(score("4")).toEqual({ type: "score", value: 4 });
+    expect(score("0")).toBeNull();
+  });
+
+  it("ignores the keys for verdicts, tags, the note and the guide", () => {
+    for (const key of ["g", "b", "s", "t", "n", "?"]) expect(score(key)).toBeNull();
+  });
+
+  it("keeps comments, moving, undo, search and export", () => {
+    expect(score("c")).toEqual({ type: "comment" });
+    expect(score("j")).toEqual({ type: "next" });
+    expect(score("k")).toEqual({ type: "prev" });
+    expect(score("z")).toEqual({ type: "undo" });
+    expect(score("Z", true)).toEqual({ type: "redo" });
+    expect(score("/")).toEqual({ type: "search" });
+    expect(score("e")).toEqual({ type: "export" });
+  });
+});

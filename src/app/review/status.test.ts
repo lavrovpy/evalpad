@@ -22,6 +22,12 @@ describe("queueRowName", () => {
     expect(queueRowName({ n: 3, snippet: "hi", mark: "bad", comments: 2 })).toBe("#3 bad, 2 comments: hi");
     expect(queueRowName({ n: 7, snippet: "hi", mark: undefined, comments: 1 })).toBe("#7 1 comment: hi");
   });
+
+  it("says the score of a scoring round's item", () => {
+    expect(queueRowName({ n: 2, snippet: "Ship it.", mark: undefined, comments: 1, score: 3 })).toBe(
+      "#2 scored 3, 1 comment: Ship it.",
+    );
+  });
 });
 
 describe("everyItemDecided", () => {

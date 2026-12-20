@@ -13,7 +13,7 @@ export function StatTiles({ stats }: { stats: ExportStats }) {
   );
 }
 
-function Tile({ label, value, of, bad }: { label: string; value: number; of?: number; bad?: boolean }) {
+export function Tile({ label, value, of, bad }: { label: string; value: number; of?: number; bad?: boolean }) {
   return (
     <div className="flex min-w-0 flex-col justify-between gap-2 bg-card px-4 py-3">
       <dt className="flex items-center gap-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">

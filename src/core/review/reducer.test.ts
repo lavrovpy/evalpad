@@ -98,6 +98,51 @@ describe("verdict", () => {
   });
 });
 
+describe("score", () => {
+  it("scores an item as one undo step and keeps the time", () => {
+    const state = run(initialReviewState("s1"), { type: "score", itemId: "a", score: 3, at: T1 });
+    expect(state.reviews.a).toEqual({ tags: [], comments: [], score: 3, reviewedAt: T1 });
+    expect(state.undo).toHaveLength(1);
+    expect(last(state.undo)).toMatchObject({ label: "Scored 3", itemId: "a", before: { reviews: { a: null } } });
+  });
+
+  it("changes nothing when the item already has that score", () => {
+    const scored = run(initialReviewState("s1"), { type: "score", itemId: "a", score: 3, at: T1 });
+    expect(reduce(scored, { type: "score", itemId: "a", score: 3, at: T2 })).toBe(scored);
+  });
+
+  it("replaces a score, and undo puts the earlier one back on the same item", () => {
+    const state = run(
+      initialReviewState("s1"),
+      { type: "score", itemId: "a", score: 3, at: T1 },
+      { type: "setCursor", itemId: "b" },
+      { type: "score", itemId: "a", score: 1, at: T2 },
+    );
+    expect(state.reviews.a?.score).toBe(1);
+    const undone = reduce(state, { type: "undo" });
+    expect(undone.reviews.a).toMatchObject({ score: 3, reviewedAt: T1 });
+    expect(undone.cursor).toBe("a");
+  });
+
+  it("removes a review that only held the score when the score is cleared, keeping a commented one", () => {
+    const cleared = run(
+      initialReviewState("s1"),
+      { type: "score", itemId: "a", score: 2, at: T1 },
+      { type: "score", itemId: "a", score: null, at: T2 },
+    );
+    expect(cleared.reviews.a).toBeUndefined();
+    expect(last(cleared.undo)?.label).toBe("Cleared score");
+
+    const commented = run(
+      initialReviewState("s1"),
+      { type: "score", itemId: "a", score: 2, at: T1 },
+      { type: "addComment", itemId: "a", comment: COMMENT, at: T2 },
+      { type: "score", itemId: "a", score: null, at: T3 },
+    );
+    expect(commented.reviews.a).toEqual({ tags: [], comments: [COMMENT] });
+  });
+});
+
 describe("park", () => {
   it("sets an item aside instead of labelling it, keeping its note and comments", () => {
     const state = run(

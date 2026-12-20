@@ -1,0 +1,55 @@
+{
+  "kind": "evalpad.scoring/v1",
+  "round": "sample-r1",
+  "scale": { "min": 1, "max": 4, "labels": { "1": "not me", "2": "off", "3": "close", "4": "me" } },
+  "instructions": "Would you write this sentence, in this context?",
+  "items": [
+    {
+      "id": "s1",
+      "context": "A pull request description, first line.",
+      "text": "This PR stops the export from dropping comments on the last item.",
+      "hypothesis": "Opens with what the change does, in plain words."
+    },
+    {
+      "id": "s2",
+      "context": "A pull request description, first line.",
+      "text": "In this PR, I have made some changes to improve the overall robustness of the export functionality.",
+      "hypothesis": "Avoids vague openers about improving robustness."
+    },
+    {
+      "id": "s3",
+      "context": "Slack, answering a teammate who asked if the release can go out today.",
+      "text": "Yes, after the migration test passes; I'll post here when it does.",
+      "hypothesis": "Answers yes or no first, then the condition."
+    },
+    {
+      "id": "s4",
+      "context": "Slack, answering a teammate who asked if the release can go out today.",
+      "text": "Great question! It really depends on a number of factors, but I think we should be good to go.",
+      "hypothesis": "Never praises the question; avoids hedging stacks."
+    },
+    {
+      "id": "s5",
+      "context": "A code review comment on a function that swallows errors.",
+      "text": "This catch hides the error the caller needs to retry; can it rethrow after logging?",
+      "hypothesis": "Names the consequence, then asks rather than orders."
+    },
+    {
+      "id": "s6",
+      "context": "A code review comment on a function that swallows errors.",
+      "text": "Nit: consider maybe not catching here, perhaps?",
+      "hypothesis": "Does not soften a real problem into a nit."
+    },
+    {
+      "id": "s7",
+      "context": "The last line of a status update to a manager.",
+      "text": "Next: the import fix, done by Thursday unless the parser change grows.",
+      "hypothesis": "Ends with the next step and a date."
+    },
+    {
+      "id": "s8",
+      "text": "Let me know if you have any questions or if there's anything else I can help with!",
+      "hypothesis": "Never closes with a generic offer of help."
+    }
+  ]
+}

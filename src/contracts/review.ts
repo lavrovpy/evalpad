@@ -42,12 +42,14 @@ export interface Review {
   verdict?: Verdict;
   /** "Not sure": set aside to come back to. It is not a label and never counts as reviewed. */
   parked?: boolean;
+  /** In a scoring round, the reviewer's score on the round's scale. Such an item has no verdict. */
+  score?: number;
   /** Tag ids. Only a bad item carries tags. */
   tags: string[];
   /** What a good answer would have done, for the whole item. */
   note?: string;
   comments: Comment[];
-  /** ISO 8601, of the last verdict. */
+  /** ISO 8601, of the last verdict or score. */
   reviewedAt?: string;
 }
 
@@ -132,6 +134,8 @@ export type ReviewAction =
   /** `null` clears the verdict. `good` also removes the item's tags. */
   | { type: "verdict"; itemId: string; verdict: Verdict | null; at: string }
   | { type: "park"; itemId: string; parked: boolean; at: string }
+  /** A scoring round's score; `null` clears it. */
+  | { type: "score"; itemId: string; score: number | null; at: string }
   /** Adding a tag to an item that is not bad marks it bad in the same step. */
   | { type: "toggleTag"; itemId: string; tagId: string; at: string }
   /** Creates the tag and, with `itemId`, applies it. A name that exists (any case) reuses that tag. */
@@ -161,7 +165,7 @@ export type ReviewAction =
 
 export interface ReviewCounts {
   total: number;
-  /** Items with a verdict. */
+  /** Items with a verdict, or in a scoring round, a score. */
   reviewed: number;
   good: number;
   bad: number;

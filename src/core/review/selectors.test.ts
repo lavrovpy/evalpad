@@ -97,6 +97,12 @@ describe("countReviews", () => {
     });
   });
 
+  it("counts a scored item as reviewed, and leaves it out of the unreviewed view", () => {
+    const state = stateWith({ i1: review({ score: 3, reviewedAt: AT }), i2: review({ comments: [NOTE_COMMENT] }) });
+    expect(countReviews(CORPUS, state)).toMatchObject({ reviewed: 1, good: 0, bad: 0, commented: 1 });
+    expect(visibleIds(CORPUS, withView(state, { status: "unreviewed" }))).toEqual(["i2", "i3", "i4", "i5"]);
+  });
+
   it("ignores reviews of items that are not in the corpus", () => {
     const state = stateWith({ stale: review({ verdict: "bad", reviewedAt: AT, note: "old" }) });
     expect(countReviews(CORPUS, state)).toEqual({

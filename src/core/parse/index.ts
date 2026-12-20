@@ -8,8 +8,10 @@ import { claudeCodeParser } from "./claudeCode";
 import { csvParser } from "./csv";
 import { openaiMessagesParser } from "./openaiMessages";
 import { plainTextParser } from "./plainText";
+import { scoringRoundParser } from "./scoringRound";
 
 export const PARSERS: Parser[] = [
+  scoringRoundParser,
   claudeCodeParser,
   chatgptExportParser,
   openaiMessagesParser,
@@ -18,7 +20,7 @@ export const PARSERS: Parser[] = [
 ];
 
 const UNRECOGNIZED_HINT =
-  "No prompts and responses found. Supported without a key: Claude Code sessions (JSONL), a ChatGPT export (conversations.json), OpenAI-style messages (JSON or JSONL), CSV with prompt and response columns, and text with speaker labels such as “User:” and “Assistant:”.";
+  "No prompts and responses found. Supported without a key: Claude Code sessions (JSONL), a ChatGPT export (conversations.json), OpenAI-style messages (JSON or JSONL), CSV with prompt and response columns, text with speaker labels such as “User:” and “Assistant:”, and an evalpad scoring round (JSON).";
 
 export function parseInput(text: string, fileName?: string): ParseOutcome {
   if (text.trim() === "") {

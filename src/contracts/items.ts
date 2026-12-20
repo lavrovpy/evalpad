@@ -2,6 +2,8 @@
 // the response to it. Every string here is the user's own text, verbatim: no parser
 // trims inside it, rewrites it or normalises it.
 
+import type { ScoringRound } from "./scoring";
+
 export type SourceFormat =
   | "claude-code-jsonl"
   | "chatgpt-export"
@@ -9,7 +11,9 @@ export type SourceFormat =
   | "csv"
   | "plain-text"
   /** Free-form text whose prompts and responses a model located (core/assist). */
-  | "model-marked";
+  | "model-marked"
+  /** An evalpad scoring round: sentences to score, not prompts and responses (contracts/scoring). */
+  | "scoring-round";
 
 /** A tool call or its result, kept as context beside the response. */
 export interface ToolEvent {
@@ -45,6 +49,8 @@ export interface ItemDraft {
   /** ISO 8601, of the prompt. */
   timestamp?: string;
   model?: string;
+  /** The id the source gave the item. A scoring round's scores cite items by it. */
+  sourceId?: string;
 }
 
 export interface Item extends ItemDraft {
@@ -86,6 +92,8 @@ export interface ParseResult {
   conversations: Conversation[];
   items: ItemDraft[];
   warnings: ParseWarning[];
+  /** Set for a scoring round, whose items are scored instead of reviewed. */
+  scoring?: ScoringRound;
 }
 
 export interface Parser {
