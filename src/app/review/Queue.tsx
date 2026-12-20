@@ -24,12 +24,21 @@ const ROW_TEXT_MAX = 90;
 /** The compact queue bar's toggle points at the panel with this id. One queue per page. */
 export const QUEUE_ID = "review-queue";
 
-const STATUSES: { value: StatusFilter; label: string; count(c: ReviewCounts): number }[] = [
+type StatusChoice = { value: StatusFilter; label: string; count(c: ReviewCounts): number };
+
+const STATUSES: StatusChoice[] = [
   { value: "all", label: "all", count: (c) => c.total },
   { value: "unreviewed", label: "unreviewed", count: (c) => c.total - c.reviewed - c.parked },
   { value: "good", label: "good", count: (c) => c.good },
   { value: "bad", label: "bad", count: (c) => c.bad },
   { value: "parked", label: "not sure", count: (c) => c.parked },
+  { value: "commented", label: "commented", count: (c) => c.commented },
+];
+
+/** A scoring round has no verdicts: an item is scored or not. */
+const SCORE_STATUSES: StatusChoice[] = [
+  { value: "all", label: "all", count: (c) => c.total },
+  { value: "unreviewed", label: "unscored", count: (c) => c.total - c.reviewed },
   { value: "commented", label: "commented", count: (c) => c.commented },
 ];
 
@@ -40,6 +49,8 @@ interface QueuePaneProps {
   visible: string[];
   openId: string | undefined;
   counts: ReviewCounts;
+  /** A scoring round: rows show the sentence and its score, and there is nothing to rank. */
+  scoring: boolean;
   provider: ProviderConfig | null;
   searchRef: Ref<HTMLInputElement>;
   navRef: Ref<HTMLElement>;
@@ -60,6 +71,7 @@ export function QueuePane({
   visible,
   openId,
   counts,
+  scoring,
   provider,
   searchRef,
   navRef,
@@ -94,7 +106,7 @@ export function QueuePane({
             type="search"
             aria-label="Search"
             aria-keyshortcuts="/"
-            placeholder="search prompts and responses"
+            placeholder={scoring ? "search sentences" : "search prompts and responses"}
             value={view.search}
             onChange={(event) => dispatch({ type: "setView", view: { search: event.target.value } })}
             onKeyDown={(event) => {
@@ -113,7 +125,7 @@ export function QueuePane({
         </InputGroup>
 
         <div role="group" aria-label="Status" className="flex flex-wrap gap-1.5">
-          {STATUSES.map((status) => (
+          {(scoring ? SCORE_STATUSES : STATUSES).map((status) => (
             <Toggle
               key={status.value}
               variant="outline"
@@ -143,13 +155,16 @@ export function QueuePane({
           </label>
         ) : null}
 
-        <OrderControls
-          corpus={corpus}
-          state={state}
-          provider={provider}
-          dispatch={dispatch}
-          openSettings={openSettings}
-        />
+        {/* Ranking a round by likely problems would put a guess about the sentences in front of the reviewer. */}
+        {scoring ? null : (
+          <OrderControls
+            corpus={corpus}
+            state={state}
+            provider={provider}
+            dispatch={dispatch}
+            openSettings={openSettings}
+          />
+        )}
       </div>
 
       {visible.length === 0 ? (
@@ -164,13 +179,14 @@ export function QueuePane({
           visible={visible}
           itemsById={itemsById}
           reviews={state.reviews}
+          scoring={scoring}
           openId={openId}
           dispatch={dispatch}
           onChoose={onChoose}
         />
       )}
 
-      <QueueFoot counts={counts} />
+      <QueueFoot counts={counts} scoring={scoring} />
     </nav>
   );
 }
@@ -179,12 +195,13 @@ interface QueueListProps {
   visible: string[];
   itemsById: Map<string, Item>;
   reviews: Record<string, Review>;
+  scoring: boolean;
   openId: string | undefined;
   dispatch(action: ReviewAction): void;
   onChoose(): void;
 }
 
-function QueueList({ visible, itemsById, reviews, openId, dispatch, onChoose }: QueueListProps) {
+function QueueList({ visible, itemsById, reviews, scoring, openId, dispatch, onChoose }: QueueListProps) {
   const listRef = useRef<HTMLOListElement>(null);
   const open = useCallback(
     (itemId: string) => {
@@ -209,8 +226,9 @@ function QueueList({ visible, itemsById, reviews, openId, dispatch, onChoose }: 
             key={id}
             id={id}
             n={item.n}
-            prompt={item.prompt}
+            text={scoring ? item.response : item.prompt}
             mark={review?.verdict ?? (review?.parked ? "parked" : undefined)}
+            score={review?.score}
             comments={review?.comments.length ?? 0}
             current={id === openId}
             onOpen={open}
@@ -224,26 +242,34 @@ function QueueList({ visible, itemsById, reviews, openId, dispatch, onChoose }: 
 interface QueueRowProps {
   id: string;
   n: number;
-  prompt: string;
+  /** The prompt, or in a scoring round the sentence. */
+  text: string;
   mark: RowMark;
+  score: number | undefined;
   comments: number;
   current: boolean;
   onOpen(itemId: string): void;
 }
 
-const QueueRow = memo(function QueueRow({ id, n, prompt, mark, comments, current, onOpen }: QueueRowProps) {
-  const snippet = useMemo(() => oneLine(prompt, ROW_TEXT_MAX), [prompt]);
+const QueueRow = memo(function QueueRow({ id, n, text, mark, score, comments, current, onOpen }: QueueRowProps) {
+  const snippet = useMemo(() => oneLine(text, ROW_TEXT_MAX), [text]);
   return (
     <li>
       <Button
         variant="ghost"
         className="queue-row relative h-auto w-full justify-start gap-2 py-[7px] pr-2 pl-2.5 text-left font-normal text-muted-foreground aria-[current=true]:bg-muted aria-[current=true]:text-foreground max-[899px]:py-[11px]"
-        aria-label={queueRowName({ n, snippet, mark, comments })}
+        aria-label={queueRowName({ n, snippet, mark, comments, ...(score === undefined ? {} : { score }) })}
         aria-current={current ? "true" : undefined}
         onClick={() => onOpen(id)}
       >
         <span className="min-w-[3ch] shrink-0 text-xs text-muted-foreground tabular-nums">{n}</span>
-        <VerdictMark mark={mark} />
+        {score === undefined ? (
+          <VerdictMark mark={mark} />
+        ) : (
+          <span className="verdict-glyph text-xs font-semibold text-foreground tabular-nums" aria-hidden="true">
+            {score}
+          </span>
+        )}
         <span className="min-w-0 flex-1 truncate">{snippet}</span>
         {comments > 0 ? (
           <span className="inline-flex shrink-0 items-center gap-[3px] text-xs text-muted-foreground tabular-nums">
@@ -267,7 +293,7 @@ function VerdictMark({ mark }: { mark: RowMark }) {
   );
 }
 
-function QueueFoot({ counts }: { counts: ReviewCounts }) {
+function QueueFoot({ counts, scoring }: { counts: ReviewCounts; scoring: boolean }) {
   const share = counts.total === 0 ? 0 : (counts.reviewed / counts.total) * 100;
   return (
     <div className="queue-foot">
@@ -275,11 +301,13 @@ function QueueFoot({ counts }: { counts: ReviewCounts }) {
         <div className="h-full bg-primary" style={{ width: `${share}%` }} />
       </div>
       <div className="mt-2 text-xs text-foreground tabular-nums">
-        {counts.reviewed} of {counts.total} reviewed
+        {counts.reviewed} of {counts.total} {scoring ? "scored" : "reviewed"}
       </div>
-      <div className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-        {counts.good} good · {counts.bad} bad · {counts.parked} not sure
-      </div>
+      {scoring ? null : (
+        <div className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+          {counts.good} good · {counts.bad} bad · {counts.parked} not sure
+        </div>
+      )}
     </div>
   );
 }

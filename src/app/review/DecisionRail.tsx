@@ -196,7 +196,7 @@ function RankReason({ corpus, state, itemId, reviewed }: { corpus: Corpus; state
   );
 }
 
-function ImportNotes({ warnings }: { warnings: ParseWarning[] }) {
+export function ImportNotes({ warnings }: { warnings: ParseWarning[] }) {
   return (
     <section className="rail-section">
       <Disclosure label={`import notes (${warnings.length})`}>

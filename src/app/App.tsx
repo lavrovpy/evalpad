@@ -8,6 +8,7 @@ import { clearProvider, loadProvider, saveProvider } from "../core/storage/setti
 import { ToastHost } from "../ui/Toast";
 import { AppProvider, useApp, type AppServices } from "./AppContext";
 import { ExportScreen } from "./export/ExportScreen";
+import { ScoreExportScreen } from "./export/ScoreExportScreen";
 import { HomeScreen } from "./home/HomeScreen";
 import { ReviewScreen } from "./review/ReviewScreen";
 import { hrefFor, useRoute, type Route } from "./route";
@@ -97,13 +98,16 @@ function SessionScreens({ route }: { route: Exclude<Route, { screen: "home" }> }
 
   return (
     <SessionProvider value={{ session, dispatch: handle.dispatch }}>
-      <TopBar route={route} session={{ name: session.meta.name, counts: session.meta.counts }} />
+      <TopBar
+        route={route}
+        session={{ name: session.meta.name, counts: session.meta.counts, scoring: session.corpus.scoring !== undefined }}
+      />
       {handle.saveError ? (
         <Alert variant="destructive" className="rounded-none border-x-0 border-t-0 px-4">
           Your last change is not saved: {handle.saveError}
         </Alert>
       ) : null}
-      {route.screen === "export" ? <ExportScreen /> : <ReviewScreen />}
+      {route.screen === "review" ? <ReviewScreen /> : session.corpus.scoring ? <ScoreExportScreen /> : <ExportScreen />}
     </SessionProvider>
   );
 }

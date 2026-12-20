@@ -20,6 +20,11 @@ export function exportFileNames(sessionName: string): { markdown: string; json: 
   return { markdown: `${slug}-review.md`, json: `${slug}-labels.json` };
 }
 
+/** A scoring round's scores are named after the round, which the reader matches them to. */
+export function scoresFileName(round: string): string {
+  return `${fileSlug(round)}-scores.json`;
+}
+
 /**
  * The JSON export as text, or undefined when it does not fit in one string. Every eval case
  * repeats the turns before its input, so many bad items in one long chat can pass the

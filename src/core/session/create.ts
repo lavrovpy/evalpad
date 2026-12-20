@@ -38,7 +38,13 @@ export function createSession(input: {
       ...(tags && tags.length > 0 && { tagNames: tags.map((tag) => tag.name) }),
       counts: { total: items.length, reviewed: 0, good: 0, bad: 0, parked: 0, commented: 0 },
     },
-    corpus: { sessionId: id, items, conversations, warnings: result.warnings },
+    corpus: {
+      sessionId: id,
+      items,
+      conversations,
+      warnings: result.warnings,
+      ...(result.scoring ? { scoring: result.scoring } : {}),
+    },
     state,
   };
 }
@@ -61,6 +67,8 @@ export function parseTagList(text: string): string[] {
 }
 
 export function suggestName(result: ParseResult, fileName?: string): string {
+  // The round's own name is what its scores cite; a file name is often just "round.json".
+  if (result.scoring) return `Scoring round ${result.scoring.round}`;
   if (fileName) {
     const dot = fileName.lastIndexOf(".");
     const stem = dot > 0 ? fileName.slice(0, dot) : fileName;

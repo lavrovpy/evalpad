@@ -13,7 +13,7 @@ export function countReviews(corpus: Corpus, state: ReviewState): ReviewCounts {
   const counts: ReviewCounts = { total: corpus.items.length, reviewed: 0, good: 0, bad: 0, parked: 0, commented: 0 };
   for (const item of corpus.items) {
     const review = reviewOf(state, item.id);
-    if (review.verdict) counts.reviewed++;
+    if (review.verdict || review.score !== undefined) counts.reviewed++;
     if (review.verdict === "good") counts.good++;
     if (review.verdict === "bad") counts.bad++;
     if (review.parked) counts.parked++;
@@ -37,7 +37,7 @@ export function visibleIds(corpus: Corpus, state: ReviewState): string[] {
         case "all":
           break;
         case "unreviewed":
-          if (review.verdict || review.parked) return false;
+          if (review.verdict || review.parked || review.score !== undefined) return false;
           break;
         case "good":
         case "bad":

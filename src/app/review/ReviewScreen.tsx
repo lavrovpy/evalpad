@@ -1,6 +1,8 @@
 // The review screen: the queue, the open item and the decision rail. It owns what spans the
 // three: the keyboard, the text selection and the comment drafts, the undo toast, and the
 // one-column layout below 900px, where the queue is a panel opened from a bar at the top.
+// A scoring round uses the same screen with a score rail and the sentence in place of the
+// prompt and response; its keys score instead of judging (keys.ts).
 
 import "./review.css";
 
@@ -30,6 +32,8 @@ import { commandFor, type Command } from "./keys";
 import { useNarrow } from "./layout";
 import { QUEUE_ID, QueuePane } from "./Queue";
 import { placePopover } from "./popover";
+import { ScoreItemView } from "./ScoreItemView";
+import { ScoreRail } from "./ScoreRail";
 import { endRect, selectionInFields, type Field, type FieldTarget } from "./selection";
 import { everyItemDecided } from "./status";
 import { toastFor } from "./undoToast";
@@ -53,6 +57,7 @@ export function ReviewScreen() {
   const { provider, openSettings } = useApp();
   const toast = useToast();
   const { corpus, state } = session;
+  const scoring = corpus.scoring;
 
   const searchRef = useRef<HTMLInputElement>(null);
   const newTagRef = useRef<HTMLInputElement>(null);
@@ -153,7 +158,7 @@ export function ReviewScreen() {
     return next;
   };
 
-  /** g and s: decide, then open the next item, or stay on the last one and say so. */
+  /** g, s and a score: decide, then open the next item, or stay on the last one and say so. */
   const decideAndMove = (action: ReviewAction) => {
     if (!item) return;
     const { next, message } = step(action);
@@ -332,6 +337,16 @@ export function ReviewScreen() {
       case "notSure":
         if (item) decideAndMove({ type: "park", itemId: item.id, parked: true, at: now() });
         return;
+      case "score": {
+        if (!item || !scoring) return;
+        const { min, max } = scoring.scale;
+        if (command.value < min || command.value > max) {
+          toast({ message: `Scores run from ${String(min)} to ${String(max)}.` });
+          return;
+        }
+        decideAndMove({ type: "score", itemId: item.id, score: command.value, at: now() });
+        return;
+      }
       case "tag": {
         const tag = state.tags[command.index];
         if (tag) toggleTag(tag);
@@ -349,6 +364,8 @@ export function ReviewScreen() {
         if (composer) focusComposer();
         else if (selection) openComposer();
         else if (focused) commentOnWholeField(focused);
+        // A round has one sentence to comment on, so c needs no focus first.
+        else if (scoring) commentOnWholeField("response");
         else toast({ message: "Select text in the prompt or the response first, or Tab to one and press c." });
         return;
       }
@@ -396,7 +413,7 @@ export function ReviewScreen() {
     }
     if (inField) return;
 
-    const command = commandFor(event);
+    const command = commandFor(event, scoring ? "score" : "verdict");
     // The queue panel covers the item: only its own search key works while it is open.
     if (!command || (overlay && command.type !== "search")) return;
     event.preventDefault();
@@ -510,6 +527,7 @@ export function ReviewScreen() {
         visible={visible}
         openId={item?.id}
         counts={counts}
+        scoring={scoring !== undefined}
         provider={provider}
         searchRef={searchRef}
         navRef={navRef}
@@ -524,7 +542,20 @@ export function ReviewScreen() {
       <div ref={workRef} className="work" inert={overlay}>
         <main ref={itemScrollRef} className="item-scroll">
           <div className="item-inner">
-            {item && place ? (
+            {item && scoring ? (
+              <ScoreItemView
+                item={item}
+                total={corpus.items.length}
+                comments={review?.comments ?? []}
+                composer={composer}
+                responseRef={responseRef}
+                onDraftComment={changeDraft}
+                onSaveComment={saveComment}
+                onCancelComment={cancelComment}
+                onEditComment={editComment}
+                onDeleteComment={deleteComment}
+              />
+            ) : item && place ? (
               <ItemView
                 item={item}
                 conversation={item.conversationId === undefined ? undefined : corpus.conversations[item.conversationId]}
@@ -546,7 +577,14 @@ export function ReviewScreen() {
         </main>
 
         <aside className="rail" aria-label="Decision">
-          {item && review ? (
+          {item && review && scoring ? (
+            <ScoreRail
+              scoring={scoring}
+              review={review}
+              warnings={corpus.warnings}
+              onScore={(score) => perform({ type: "score", itemId: item.id, score, at: now() })}
+            />
+          ) : item && review ? (
             <DecisionRail
               item={item}
               review={review}
@@ -581,7 +619,9 @@ export function ReviewScreen() {
           <div className="flex min-w-0 flex-1 justify-center">
             {everyItemDecided(counts) ? (
               <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                <span className="truncate">every item has a verdict or is set aside</span>
+                <span className="truncate">
+                  {scoring ? "every sentence is scored" : "every item has a verdict or is set aside"}
+                </span>
                 <Button
                   variant="link"
                   className="h-auto shrink-0 p-0 text-xs underline"

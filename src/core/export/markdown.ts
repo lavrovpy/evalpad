@@ -22,6 +22,7 @@ const FORMAT_WORDS: Record<SourceFormat, string> = {
   csv: "CSV with prompt and response columns",
   "plain-text": "text with speaker labels",
   "model-marked": "free-form text whose prompts and responses a model located",
+  "scoring-round": "an evalpad scoring round",
 };
 
 const RANKED_BY_WORDS = {

@@ -136,7 +136,7 @@ function SessionRow({
         <div className="mt-1 text-xs leading-normal text-muted-foreground">
           {formatWords(meta.format, meta.markedBy)} ·{" "}
           <span className="tabular-nums">
-            {counts.reviewed} of {counts.total} reviewed
+            {counts.reviewed} of {counts.total} {meta.format === "scoring-round" ? "scored" : "reviewed"}
           </span>
           {counts.bad > 0 ? (
             <>

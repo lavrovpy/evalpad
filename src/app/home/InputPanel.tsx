@@ -23,7 +23,14 @@ import { Textarea } from "@/components/ui/textarea";
 import type { ParseResult } from "../../contracts/items";
 import { createSession, suggestName } from "../../core/session/create";
 import { parseInput } from "../../core/parse/index";
-import { SAMPLE_FILE_NAME, SAMPLE_NAME, sampleText } from "../../sample/index";
+import {
+  SAMPLE_FILE_NAME,
+  SAMPLE_NAME,
+  SCORING_SAMPLE_FILE_NAME,
+  SCORING_SAMPLE_NAME,
+  sampleText,
+  scoringSampleText,
+} from "../../sample/index";
 import { useApp } from "../AppContext";
 import { newId, now } from "../ids";
 import { navigate } from "../route";
@@ -49,6 +56,10 @@ export function InputPanel() {
   const [problem, setProblem] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [openingSample, setOpeningSample] = useState(false);
+  const samples = {
+    review: { text: sampleText, fileName: SAMPLE_FILE_NAME, name: SAMPLE_NAME },
+    scoring: { text: scoringSampleText, fileName: SCORING_SAMPLE_FILE_NAME, name: SCORING_SAMPLE_NAME },
+  };
   const textarea = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   // Set by a paste and read by the change event that follows it.
@@ -130,19 +141,23 @@ export function InputPanel() {
     navigate({ screen: "review", sessionId: session.meta.id });
   };
 
-  const openSample = async () => {
+  const openSample = async (kind: keyof typeof samples) => {
     setOpeningSample(true);
     setProblem(null);
     try {
       // A returning visitor finds the sample with the labels they gave it.
-      const existing = (await store.list()).find((meta) => meta.sample === true);
+      const scoring = kind === "scoring";
+      const existing = (await store.list()).find(
+        (meta) => meta.sample === true && (meta.format === "scoring-round") === scoring,
+      );
       if (existing) {
         navigate({ screen: "review", sessionId: existing.id });
         return;
       }
-      const sample = parseInput(sampleText, SAMPLE_FILE_NAME);
+      const { text, fileName, name } = samples[kind];
+      const sample = parseInput(text, fileName);
       if (!sample.ok) throw new Error(sample.hint);
-      await openSession(sample.result, SAMPLE_NAME, { sample: true });
+      await openSession(sample.result, name, { sample: true });
     } catch (error) {
       setProblem(`The sample could not be opened${error instanceof Error ? `: ${error.message}` : "."}`);
       setOpeningSample(false);
@@ -211,7 +226,8 @@ export function InputPanel() {
             onChange={onChange}
             placeholder={
               "Paste a Claude Code session (.jsonl), a ChatGPT export (conversations.json), OpenAI-style messages, " +
-              "a CSV with prompt and response columns, or a transcript with User: and Assistant: labels."
+              "a CSV with prompt and response columns, a transcript with User: and Assistant: labels, " +
+              "or an evalpad scoring round."
             }
           />
         </Field>
@@ -223,9 +239,18 @@ export function InputPanel() {
           variant={recognised ? "outline" : "default"}
           disabled={openingSample}
           aria-busy={openingSample}
-          onClick={() => void openSample()}
+          onClick={() => void openSample("review")}
         >
           Try a sample
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={openingSample}
+          aria-busy={openingSample}
+          onClick={() => void openSample("scoring")}
+        >
+          Try a scoring round
         </Button>
         <Button type="button" variant="outline" onClick={() => fileInput.current?.click()}>
           <FileUp aria-hidden />
@@ -257,6 +282,7 @@ export function InputPanel() {
               key={source.seq}
               items={outcome.result.items}
               defaultName={suggestName(outcome.result, source.fileName)}
+              scoring={outcome.result.scoring !== undefined}
               onStart={(name, tags) => openSession(outcome.result, name, {}, tags)}
             />
           </div>

@@ -22,7 +22,8 @@ const FLASH_MS = 1200;
 
 interface FieldTextProps {
   field: Field;
-  label: "Prompt" | "Response";
+  /** "Sentence": a scoring round's sentence, held in the item's response. */
+  label: "Prompt" | "Response" | "Sentence";
   text: string;
   comments: Comment[];
   /** The comment being written, when it is in this field. */
@@ -30,6 +31,8 @@ interface FieldTextProps {
   containerRef: Ref<HTMLDivElement>;
   /** Read the text as Markdown: markers hidden, every character still in place. */
   formatted?: boolean;
+  /** False where no eval case is built, so "must never appear" means nothing: a scoring round. */
+  forbiddable?: boolean;
   onDraft(value: CommentDraft): void;
   onSave(): string | null;
   onCancel(): void;
@@ -38,7 +41,7 @@ interface FieldTextProps {
 }
 
 export function FieldText(props: FieldTextProps) {
-  const { field, label, text, comments, composer, containerRef, formatted = false } = props;
+  const { field, label, text, comments, composer, containerRef, formatted = false, forbiddable = true } = props;
   const baseId = useId();
   const [hot, setHot] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
@@ -95,7 +98,7 @@ export function FieldText(props: FieldTextProps) {
       <Composer
         key={`edit-${comment.id}`}
         quote={comment.quote}
-        allowForbid={canForbid(field, comment.start, comment.end, text)}
+        allowForbid={forbiddable && canForbid(field, comment.start, comment.end, text)}
         value={composer ?? { body: "", suggestion: "", forbid: false }}
         onChange={props.onDraft}
         onSave={props.onSave}
@@ -164,7 +167,7 @@ export function FieldText(props: FieldTextProps) {
               <Composer
                 key={`new-${composer.start}-${composer.end}`}
                 quote={text.slice(composer.start, composer.end)}
-                allowForbid={canForbid(field, composer.start, composer.end, text)}
+                allowForbid={forbiddable && canForbid(field, composer.start, composer.end, text)}
                 value={composer}
                 onChange={props.onDraft}
                 onSave={props.onSave}
